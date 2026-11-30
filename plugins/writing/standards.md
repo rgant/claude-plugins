@@ -32,6 +32,10 @@ of work:
   Whether a document prints a key is not.
 - Check a claim you can check with a program. Then make that check a test,
   because a proof inside a report dies with the report.
+- Compute each number that is not a raw value you read. For a total, a ratio,
+  or a comparison, write a script and quote its output. Never do the arithmetic
+  in your head. Before you draw a conclusion from a measurement, check the
+  scope and the definition that it used.
 - A subagent report is a summary, and a summary can drop a qualifier. Before
   you publish a number or a quote from a subagent report, search the source for
   its exact text. Read the lines around the match, because a qualifier often
