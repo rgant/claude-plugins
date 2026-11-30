@@ -53,10 +53,12 @@ STATEMENT_BREAK = re.compile(r";|&&|\|\||\n")
 HEREDOC_CONSUMER = re.compile(r"(?<![A-Za-z0-9_-])(?:gh|acli)(?![A-Za-z0-9_-])")
 # The lookbehind stops `-b` from matching the tail of a value such as `my-b`.
 BODY_FLAG = re.compile(r"(?<![A-Za-z0-9-])(?:--body|--notes|-b)(?:=|\s+)(\"(?:[^\"\\]|\\.)*\"|'[^']*')")
-BODY_FILE = re.compile(r"--body-file(?:=|\s+)(\S+)")
+# A file path can be quoted, so a path that holds a space stays whole.
+FILE_VALUE = r"(\"[^\"]*\"|'[^']*'|\S+)"
+BODY_FILE = re.compile(r"--body-file(?:=|\s+)" + FILE_VALUE)
 # `gh api --input` sends a JSON file as the request. A review carries its text in `body` and in the
 # `body` of each inline comment. `-` reads standard input, which the hook cannot see.
-INPUT_FILE = re.compile(r"--input(?:=|\s+)(\S+)")
+INPUT_FILE = re.compile(r"--input(?:=|\s+)" + FILE_VALUE)
 API_FIELD = re.compile(r"(?:-f|-F|--field|--raw-field)(?:=|\s+)body=(\"[^\"]*\"|'[^']*'|\S+)")
 
 # A `-file` suffix keeps these apart, because each pattern demands `=` or a
@@ -68,7 +70,7 @@ ACLI_TEXT = re.compile(
 )
 ACLI_FILE = re.compile(
     r"(?<![A-Za-z0-9-])"
-    r"(?:--description-file|--body-file|--from-file|--from-json|-F|-f)(?:=|\s+)(\S+)"
+    r"(?:--description-file|--body-file|--from-file|--from-json|-F|-f)(?:=|\s+)" + FILE_VALUE
 )
 
 # ADF nodes that hold one block of prose. Every other container recurses.

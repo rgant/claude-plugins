@@ -12,16 +12,18 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from difflib import SequenceMatcher
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "lib"))
-from bodies import BODY_FILE, BODY_FLAG, HEREDOC, decode_jira, heredoc_bodies, prepare, unquote  # noqa: E402
+from bodies import BODY_FILE, BODY_FLAG, FILE_VALUE, HEREDOC, LINE_CONTINUATION, decode_jira, prepare, unquote  # noqa: E402
 from feedback_store import Record, Store, same_text  # noqa: E402
 
 __all__ = ["PASTE_BACK", "Record", "main"]
@@ -47,8 +49,27 @@ EMPHASIS = re.compile(r"(\*\*|__|`|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*]))")
 # A plain shell assignment at the start of a statement, such as `S=/tmp/x;`, and a variable use.
 ASSIGNMENT = re.compile(r"(?:^|[;&|\n])\s*([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")
 VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+# A heredoc body leaves its statement as this mark, so a statement split cannot cut inside it.
+HEREDOC_MARK = re.compile(r"\x00(\d+)\x00")
+# A redirect into a file. The lookbehind skips `2>`, `&>` and the second mark of `>>`.
+REDIRECT = re.compile(r"(?<![<>&\d])(>>?)\s*(\"[^\"]+\"|'[^']+'|[^\s;&|<>()\x00]+)")
+IN_PLACE = re.compile(r"(?:^|\s)-[A-Za-z0-9]*i")
+# A Jira key in brackets gets a link definition with an `atlOrigin` parameter after the PR opens.
+# Claude did not write that line, so the final drops it.
+JIRA_LINK = re.compile(r"^\[[A-Z][A-Z0-9]*-\d+\]:[ \t]*https?://\S*atlOrigin=\S*[ \t]*(?:\n|$)", re.MULTILINE)
+# A reply that holds a message draft often wraps it: a note before it, a quote or a fence around it,
+# and a note after it. The draft is the part of the reply that is most like the sent text.
+FENCE = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
+RULE_LINE = re.compile(r"^-{3,}[ \t]*$", re.MULTILINE)
+QUOTE_LINE = re.compile(r"^[ \t]*>[ \t]?")
+# Below this similarity, the sent text answers something else, such as a message that the user
+# wrote without a draft. A real edit keeps most of the words of its draft in order, and a different
+# message keeps almost none, so the floor sits far from both.
+MATCH_FLOOR = 0.3
 
 Event = dict[str, object]
+# The time of the event that a skip comes from, and the line that reports it.
+Skip = tuple[str, str]
 
 
 def projects_dir() -> Path:
@@ -120,13 +141,49 @@ def marked(text: str) -> bool:
     return bool(lines) and lines[-1].strip().strip("`*_ ") == PASTE_BACK
 
 
-def message_pairs(events: list[Event]) -> list[Record]:
+def similarity(first: str, second: str) -> float:
+    """Return the share of words that two texts hold in the same order, from 0 to 1."""
+    return SequenceMatcher(None, first.split(), second.split(), autojunk=False).ratio()
+
+
+def quoted_regions(text: str) -> Iterator[str]:
+    """Yield the text of each Markdown quote in *text*, with a lazy continuation line included."""
+    region: list[str] = []
+    for line in text.splitlines():
+        if QUOTE_LINE.match(line):
+            region.append(QUOTE_LINE.sub("", line, count=1))
+        elif region and line.strip():
+            region.append(line)
+        elif region:
+            yield "\n".join(region)
+            region = []
+    if region:
+        yield "\n".join(region)
+
+
+def draft_in(reply: str, final: str) -> tuple[str, float]:
+    """Return the part of *reply* that is most like *final*, and its similarity.
+
+    The candidates are the whole reply, each fenced block, the text between the first and the last
+    `---` line, and each quote.
+    """
+    candidates = [reply, *FENCE.findall(reply), *quoted_regions(reply)]
+    rules = list(RULE_LINE.finditer(reply))
+    if len(rules) >= 2:
+        candidates.append(reply[rules[0].end() : rules[-1].start()])
+    scored = [(candidate.strip(), similarity(candidate, final)) for candidate in candidates]
+    return max(scored, key=lambda item: item[1])
+
+
+def message_pairs(events: list[Event]) -> tuple[list[Record], list[Skip]]:
     """Pair each SENT> final with the nearest earlier draft that holds the paste-back line.
 
     The requests start at the first marked draft after the previous final, because the user often
-    asks for several revisions before the last draft.
+    asks for several revisions before the last draft. A final that is not like its draft gives a
+    line for the report and no record.
     """
     pairs: list[Record] = []
+    skipped: list[Skip] = []
     # The index of the first marked draft after the last final, for each session.
     first_marked: dict[object, int] = {}
     last_marked: dict[object, int] = {}
@@ -145,7 +202,15 @@ def message_pairs(events: list[Event]) -> list[Record]:
             continue
         draft_event = events[start]
         lines = text_of(draft_event).rstrip().splitlines()
-        draft = "\n".join(lines[:-1]).strip()
+        draft, score = draft_in("\n".join(lines[:-1]), final)
+        if score < MATCH_FLOOR:
+            skipped.append(
+                (
+                    str(event.get("timestamp", "")),
+                    f"skipped: the SENT> text in {session} is not like the draft before it (similarity {score:.2f})",
+                )
+            )
+            continue
         if same_text(draft, final):
             continue
         between = [other for other in events[chain + 1 : index] if other.get("sessionId") == session]
@@ -162,7 +227,7 @@ def message_pairs(events: list[Event]) -> list[Record]:
                 requests=requests,
             )
         )
-    return pairs
+    return pairs, skipped
 
 
 @dataclass(frozen=True)
@@ -239,20 +304,149 @@ def result_text(block: dict[str, object]) -> str:
     return str(content or "")
 
 
-def body_of(call: Call, flag_value: str, written: dict[str, str]) -> str | None:
-    """Return the body that a flag names: the heredoc for `-`, or the last earlier `Write` of the file."""
-    value = unquote(flag_value)
-    if value == "-":
-        heredoc = HEREDOC.search(str(call.tool_input.get("command", "")))
-        if heredoc is None:
-            return None
-        rest = str(call.tool_input.get("command", ""))[heredoc.end() :]
-        closer = re.search(r"^\s*" + re.escape(heredoc.group(2)) + r"\s*$", rest, re.MULTILINE)
-        return rest[: closer.start()] if closer else rest
-    path = Path(expand_variables(value, str(call.tool_input.get("command", "")))).expanduser()
-    if not path.is_absolute():
-        path = Path(str(call.event.get("cwd", ""))) / path
-    return written.get(str(path))
+@dataclass(frozen=True)
+class Statement:
+    """One shell statement of a Bash command.
+
+    `heredocs` holds the heredoc bodies of the statement. `piped` holds the heredoc bodies of the
+    statement before a `|`, which reach this statement as its standard input.
+    """
+
+    text: str
+    heredocs: list[str]
+    piped: list[str]
+
+
+def split_command(command: str) -> list[Statement]:
+    """Split *command* at each `;`, `&`, `&&`, `||`, `|` and newline that no quote holds.
+
+    Each heredoc body leaves the text first, so its lines never split a statement, and a flag
+    quoted inside a body never reads as a real flag. A `#` comment leaves the text too, so an
+    apostrophe in a comment opens no quote.
+    """
+    bodies: list[str] = []
+    text = ""
+    position = 0
+    for match in HEREDOC.finditer(command):
+        if match.start() < position:
+            continue  # A heredoc mark inside an earlier body is text.
+        rest = command[match.end() :]
+        line_end = rest.find("\n")
+        if line_end < 0:
+            continue
+        closer = re.search(r"^\s*" + re.escape(match.group(2)) + r"\s*$", rest[line_end + 1 :], re.MULTILINE)
+        body_end = line_end + 1 + (closer.start() if closer else len(rest) - line_end - 1)
+        stop = match.end() + (line_end + 1 + closer.end() if closer else len(rest))
+        bodies.append(rest[line_end + 1 : body_end])
+        # The rest of the opening line, such as `> body.md`, stays in the statement.
+        text += command[position : match.start()] + f" \x00{len(bodies) - 1}\x00 " + rest[:line_end]
+        position = stop
+    text = LINE_CONTINUATION.sub(r"\1 ", text + command[position:])
+    # Each part is the text of one statement and the separator after it.
+    parts: list[tuple[str, str]] = []
+    quote = ""
+    start = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        pair = text[index : index + 2]
+        if quote:
+            if char == "\\" and quote == '"':
+                index += 1
+            elif char == quote:
+                quote = ""
+        elif char == "\\":
+            index += 1
+        elif char in "\"'":
+            quote = char
+        elif char == "#" and (index == 0 or text[index - 1] in " \t\n;&|("):
+            parts.append((text[start:index], ";"))
+            end = text.find("\n", index)
+            index = start = len(text) if end < 0 else end
+            continue
+        elif pair in {"&&", "||"} or char in ";\n|" or (char == "&" and text[index - 1 : index] not in {">", "<"} and pair != "&>"):
+            separator = pair if pair in {"&&", "||"} else char
+            parts.append((text[start:index], separator))
+            index += len(separator)
+            start = index
+            continue
+        index += 1
+    parts.append((text[start:], ";"))
+    statements: list[Statement] = []
+    previous: tuple[list[str], str] = ([], ";")
+    for part, separator in parts:
+        heredocs = [bodies[int(mark)] for mark in HEREDOC_MARK.findall(part)]
+        if part.strip():
+            statements.append(Statement(part.strip(), heredocs, previous[0] if previous[1] == "|" else []))
+        previous = (heredocs, separator)
+    return statements
+
+
+def resolve(value: str, command: str, cwd: str) -> str:
+    """Return the absolute path that a shell word names, with each plain variable of *command* expanded.
+
+    Only `~` and `~/` expand. `Path.expanduser` raises on `~name` for a user that does not exist, and
+    a shell word in a transcript can be any text.
+    """
+    path = Path(expand_variables(unquote(value), command))
+    if path.parts and path.parts[0] == "~":
+        path = path.expanduser()
+    return str(path if path.is_absolute() else Path(cwd) / path)
+
+
+def track_bash_write(statement: Statement, command: str, cwd: str, written: dict[str, str]) -> str:
+    """Apply the file writes of one statement to *written*, and return the working directory after it.
+
+    A heredoc into `cat` or `tee` and a `cp` or `mv` of a known file give text that the transcript
+    holds. Any other write, such as `sed -i` or a redirect of a program's output, gives text that the
+    transcript does not hold, so the file drops out. A later body that names the file is then a
+    reported skip, not a stale draft.
+    """
+    try:
+        words = shlex.split(statement.text)
+    except ValueError:  # An unclosed quote. The plain split still finds the head word.
+        words = statement.text.split()
+    if not words:
+        return cwd
+    head = words[0]
+    if head == "cd" and len(words) == 2:
+        return resolve(words[1], command, cwd)
+    targets = [(mark, resolve(target, command, cwd)) for mark, target in REDIRECT.findall(statement.text)]
+    if head == "tee":
+        targets += [(">", resolve(word, command, cwd)) for word in words[1:] if not word.startswith(("-", ">", "\x00"))]
+    # `cat <<EOF > f` writes its own heredoc. `cat <<EOF | tee f` writes the heredoc that it reads.
+    source = statement.heredocs if head == "cat" else statement.heredocs or statement.piped if head == "tee" else []
+    if source:
+        for mark, path in targets:
+            if mark == ">":
+                written[path] = source[0]
+            elif path in written:
+                written[path] += source[0]
+        return cwd
+    arguments = [word for word in words[1:] if not word.startswith("-")]
+    if head in {"cp", "mv"} and len(arguments) == 2:
+        source, destination = (resolve(word, command, cwd) for word in arguments)
+        if source in written:
+            written[destination] = written[source]
+        else:
+            written.pop(destination, None)
+        if head == "mv":
+            written.pop(source, None)
+        return cwd
+    for _, path in targets:
+        written.pop(path, None)
+    if head in {"sed", "perl"} and IN_PLACE.search(statement.text):
+        for word in arguments:
+            written.pop(resolve(word, command, cwd), None)
+    return cwd
+
+
+def body_of(flag_value: str, statement: Statement, command: str, cwd: str, written: dict[str, str]) -> str | None:
+    """Return the body that a flag names: the standard input for `-`, or the known text of the file."""
+    if unquote(flag_value) == "-":
+        stdin = statement.heredocs or statement.piped
+        return stdin[0] if stdin else None
+    return written.get(resolve(flag_value, command, cwd))
 
 
 def expand_variables(value: str, command: str) -> str:
@@ -294,11 +488,11 @@ def markdown_text(markdown: str) -> str:
     return "".join(part if index % 2 else EMPHASIS.sub("", part) for index, part in enumerate(parts)).strip()
 
 
-def body_pairs(events: list[Event], tools: list[TicketTool]) -> tuple[list[Record], list[str]]:
+def body_pairs(events: list[Event], tools: list[TicketTool]) -> tuple[list[Record], list[Skip]]:
     """Pair the first PR or ticket body for each target. Return the records and a line for each skipped call."""
     found: dict[str, tuple[Call, str, str, str]] = {}
     last: dict[str, int] = {}
-    skipped: list[str] = []
+    skipped: list[Skip] = []
     written: dict[str, str] = {}
     for call in calls(events):
         command = str(call.tool_input.get("command", ""))
@@ -310,12 +504,25 @@ def body_pairs(events: list[Event], tools: list[TicketTool]) -> tuple[list[Recor
             continue
         if call.name != "Bash":
             continue
-        pair = pr_body(call, command, written) if PR_WRITE.search(command) else ticket_body(call, command, written, tools)
+        # The statements run in order, so a body file that an earlier statement writes is known to
+        # the statement that publishes it. Only the first statement that publishes a body counts.
+        pair = None
+        cwd = str(call.event.get("cwd", ""))
+        for statement in split_command(command):
+            if pair is None:
+                pair = publication(call, statement, command, cwd, written, tools)
+            cwd = track_bash_write(statement, command, cwd, written)
         if pair is None:
             continue
         kind, target, body, tool = pair
         if body is None or not target:
-            skipped.append(f"skipped: no body or target for {kind} in {call.event.get('sessionId')}: {command.splitlines()[0][:200]}")
+            missing = "no body that the transcript holds" if body is None else "no target in the result"
+            skipped.append(
+                (
+                    str(call.event.get("timestamp", "")),
+                    f"skipped: {missing} for {kind} in {call.event.get('sessionId')}: {command.splitlines()[0][:200]}",
+                )
+            )
             continue
         draft = prepare(body).strip()
         found.setdefault(target, (call, kind, markdown_text(draft) if kind == "ticket" else draft, tool))
@@ -341,27 +548,47 @@ def body_pairs(events: list[Event], tools: list[TicketTool]) -> tuple[list[Recor
     return records, skipped
 
 
-def pr_body(call: Call, command: str, written: dict[str, str]) -> tuple[str, str, str | None, str] | None:
+Publication = tuple[str, str, str | None, str]
+
+
+def publication(
+    call: Call, statement: Statement, command: str, cwd: str, written: dict[str, str], tools: list[TicketTool]
+) -> Publication | None:
+    """Return the kind, the target, the body and the tool of a statement that publishes a description.
+
+    Only the flags of the publishing statement count. In `gh pr review 7 --body-file r.md && gh pr
+    edit 7 --add-label x`, the body belongs to the review, and the edit publishes no description.
+    """
+    if PR_WRITE.search(statement.text):
+        return pr_body(call, statement, command, cwd, written)
+    return ticket_body(call, statement, command, cwd, written, tools)
+
+
+def pr_body(call: Call, statement: Statement, command: str, cwd: str, written: dict[str, str]) -> Publication | None:
     """Return the body of a PR or issue write. An edit with no body, such as a label change, is no draft."""
-    heredocs, remainder = heredoc_bodies(command)
-    inline = [unquote(match.group(1)) for match in BODY_FLAG.finditer(remainder)]
-    files = [match.group(1) for match in BODY_FILE.finditer(remainder)]
-    if not (heredocs or inline or files):
+    inline = [unquote(match.group(1)) for match in BODY_FLAG.finditer(statement.text)]
+    files = [match.group(1) for match in BODY_FILE.finditer(statement.text)]
+    if not (statement.heredocs or inline or files):
         return None
-    body = (heredocs + inline)[0] if heredocs or inline else body_of(call, files[0], written) if files else None
+    if statement.heredocs or inline:
+        body: str | None = (statement.heredocs + inline)[0]
+    else:
+        body = body_of(files[0], statement, command, cwd, written)
     url = PR_URL.search(call.result)
     return "pr", url.group(0) if url else "", body, ""
 
 
-def ticket_body(call: Call, command: str, written: dict[str, str], tools: list[TicketTool]) -> tuple[str, str, str | None, str] | None:
+def ticket_body(
+    call: Call, statement: Statement, command: str, cwd: str, written: dict[str, str], tools: list[TicketTool]
+) -> Publication | None:
     for tool in tools:
-        if not re.search(tool.command, command):
+        if not re.search(tool.command, statement.text):
             continue
-        flag = re.search(re.escape(tool.body_flag) + r"(?:=|\s+)(\S+)", command)
+        flag = re.search(re.escape(tool.body_flag) + r"(?:=|\s+)" + FILE_VALUE, statement.text)
         if flag is None:
             return None  # An edit of a parent, a label, or a summary changes no description.
-        body = body_of(call, flag.group(1), written)
-        key = re.search(tool.key_in_result, call.result) or re.search(tool.key_in_command, command)
+        body = body_of(flag.group(1), statement, command, cwd, written)
+        key = re.search(tool.key_in_result, call.result) or re.search(tool.key_in_command, statement.text)
         return "ticket", key.group(1) if key else "", body, tool.name
     return None
 
@@ -392,7 +619,7 @@ def fetch_finals(store: Store, tools: list[TicketTool], runner: Runner, now: dat
                 data = json.loads(runner(["gh", noun, "view", record.target, "--json", "body,state"], cwd))
                 if data.get("state") not in {"MERGED", "CLOSED"}:
                     continue
-                final = str(data.get("body", ""))
+                final = JIRA_LINK.sub("", str(data.get("body", "")))
             else:
                 tool = by_name.get(record.tool)
                 if tool is None:
@@ -423,6 +650,14 @@ def ticket_text(data: object, path: str) -> str:
     return decode_jira(json.dumps(data)) if data is not None else ""
 
 
+def after(timestamp: str, since: str) -> bool:
+    """Answer whether *timestamp* comes after *since*. A time that does not parse counts as after."""
+    try:
+        return not since or datetime.fromisoformat(timestamp) > datetime.fromisoformat(since)
+    except ValueError, TypeError:
+        return True
+
+
 def extract(projects: Path, store: Store, *, fetch: bool = False) -> None:
     try:
         tools = load_ticket_tools(store.root)
@@ -430,6 +665,9 @@ def extract(projects: Path, store: Store, *, fetch: bool = False) -> None:
         print(f"tickets.json unreadable, so no ticket pairs: {error}")
         tools = []
     messages: list[Record] = []
+    # A skip makes no record, so each run finds it again. The review before reported a skip that
+    # is older than it, so only a newer skip prints.
+    since = store.last_review()
     # A PR or a ticket can appear in several transcripts, and the store keeps the first draft for
     # each target. So the body records go to the store in time order, not in the order of the files.
     bodies: list[Record] = []
@@ -439,11 +677,13 @@ def extract(projects: Path, store: Store, *, fetch: bool = False) -> None:
         except (OSError, UnicodeDecodeError) as error:
             print(f"unreadable: {path} ({error})")
             continue
-        found, skipped = body_pairs(events, tools)
-        for line in skipped:
-            print(line)
+        found, body_skips = body_pairs(events, tools)
+        pairs, message_skips = message_pairs(events)
+        for timestamp, line in body_skips + message_skips:
+            if after(timestamp, since):
+                print(line)
         bodies += found
-        messages += message_pairs(events)
+        messages += pairs
     # One add for each kind, because each add takes the lock and reads the whole store.
     added = store.add(messages) + store.add(sorted(bodies, key=lambda record: record.timestamp))
     print(f"added {added}")

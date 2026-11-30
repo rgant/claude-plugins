@@ -87,7 +87,7 @@ def daily_extraction(folder: Path) -> bool:
             "uuid": "a1",
             "timestamp": "2026-11-01T10:00:00Z",
             "cwd": "/w",
-            "message": {"content": [{"type": "text", "text": f"Draft.\n\n{PASTE_BACK}"}]},
+            "message": {"content": [{"type": "text", "text": f"The parser reads the manifest.\n\n{PASTE_BACK}"}]},
         },
         {
             "type": "user",
@@ -95,7 +95,7 @@ def daily_extraction(folder: Path) -> bool:
             "uuid": "b1",
             "timestamp": "2026-11-01T10:01:00Z",
             "cwd": "/w",
-            "message": {"content": "SENT> Sent text."},
+            "message": {"content": "SENT> The parser reads the manifest first."},
         },
     ]
     session.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")

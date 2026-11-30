@@ -88,6 +88,34 @@ def records(folder: Path) -> list[extract_feedback.Record]:
     return Store(folder / "store").records()
 
 
+# A draft and the text that the user sent for it. The two must be alike, because a final that is
+# not like its draft gives no record.
+DRAFT = "The parser reads the manifest."
+SENT_TEXT = "The parser reads the manifest first."
+
+
+def draft_inside_a_quote(folder: Path) -> bool:
+    reply = f"Here is the draft.\n\n> {DRAFT}\n>\n> It runs at startup.\n\nI added a note to the file.\n\n{PASTE_BACK}"
+    Session(folder).assistant(reply).user(f"SENT> {SENT_TEXT}\n\nIt runs at startup.").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == f"{DRAFT}\n\nIt runs at startup."
+
+
+def draft_inside_a_fence(folder: Path) -> bool:
+    reply = f"Here is the draft:\n\n```\n{DRAFT}\n```\n\nI left out the mention.\n\n{PASTE_BACK}"
+    Session(folder).assistant(reply).user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == DRAFT
+
+
+def unlike_final_is_reported(folder: Path) -> bool:
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("SENT> Sounds good, book a call for Tuesday.").write()
+    _, out = run(folder, "extract")
+    return records(folder) == [] and "not like the draft" in out
+
+
 def pair_from_a_pasted_final(folder: Path) -> bool:
     Session(folder).assistant(f"First draft.\n\n{PASTE_BACK}").user("Make it shorter.").assistant(f"Short draft.\n\n{PASTE_BACK}").user(
         "SENT> Short sent text."
@@ -104,31 +132,31 @@ def pair_from_a_pasted_final(folder: Path) -> bool:
 
 
 def unrelated_reply_between(folder: Path) -> bool:
-    Session(folder).assistant(f"Marked draft.\n\n{PASTE_BACK}").user("Unrelated question?").assistant("Unrelated answer.").user(
-        "SENT> Sent text."
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Unrelated question?").assistant("Unrelated answer.").user(
+        f"SENT> {SENT_TEXT}"
     ).write()
     run(folder, "extract")
     found = records(folder)
-    return len(found) == 1 and found[0].draft == "Marked draft."
+    return len(found) == 1 and found[0].draft == DRAFT
 
 
 def final_inside_a_paste_wrapper(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user(
-        '<pasted_content id="ab12">\nSENT> Sent text.\n</pasted_content id="ab12">'
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(
+        f'<pasted_content id="ab12">\nSENT> {SENT_TEXT}\n</pasted_content id="ab12">'
     ).write()
     run(folder, "extract")
     found = records(folder)
-    return len(found) == 1 and found[0].final == "Sent text."
+    return len(found) == 1 and found[0].final == SENT_TEXT
 
 
 def talk_about_the_prefix_is_not_a_final(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("Good idea. Use SENT> as the prefix.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Good idea. Use SENT> as the prefix.").write()
     run(folder, "extract")
     return records(folder) == []
 
 
 def final_with_no_marked_draft(folder: Path) -> bool:
-    Session(folder).assistant("Unmarked reply.").user("SENT> Sent text.").write()
+    Session(folder).assistant("Unmarked reply.").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     return records(folder) == []
 
@@ -140,21 +168,21 @@ def unchanged_final(folder: Path) -> bool:
 
 
 def meta_record_is_not_a_request(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("Caveat text.", isMeta=True).user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Caveat text.", isMeta=True).user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     found = records(folder)
     return len(found) == 1 and found[0].requests == []
 
 
 def unknown_record_type(folder: Path) -> bool:
-    session = Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").raw('{"type": "mode", "mode": "x"}').raw("not json")
-    session.user("SENT> Sent text.").write()
+    session = Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").raw('{"type": "mode", "mode": "x"}').raw("not json")
+    session.user(f"SENT> {SENT_TEXT}").write()
     code, _ = run(folder, "extract")
     return code == 0 and len(records(folder)) == 1
 
 
 def subagent_transcript_skipped(folder: Path) -> bool:
-    session = Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.")
+    session = Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}")
     session.write(folder / "projects" / "proj" / "s1" / "subagents" / "agent-a.jsonl")
     run(folder, "extract")
     return records(folder) == []
@@ -171,23 +199,23 @@ def unreadable_file(folder: Path) -> bool:
 
 
 def second_run_adds_nothing(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
     _, first = run(folder, "extract")
     _, second = run(folder, "extract")
     return "added 1" in first and "added 0" in second
 
 
 def pending_lists_unclassified(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     _, out = run(folder, "pending")
     lines = [json.loads(line) for line in out.splitlines()]
-    return len(lines) == 1 and lines[0]["final"] == "Sent text."
+    return len(lines) == 1 and lines[0]["final"] == SENT_TEXT
 
 
 def classify_then_labels(folder: Path) -> bool:
-    session = Session(folder).assistant(f"One.\n\n{PASTE_BACK}").user("SENT> One sent.")
-    session.assistant(f"Two.\n\n{PASTE_BACK}").user("SENT> Two sent.").write()
+    session = Session(folder).assistant(f"The first note.\n\n{PASTE_BACK}").user("SENT> The first note, sent.")
+    session.assistant(f"The second note.\n\n{PASTE_BACK}").user("SENT> The second note, sent.").write()
     run(folder, "extract")
     for record in records(folder):
         run(folder, "classify", record.id, "wrong-rule", "drop-hedges")
@@ -202,7 +230,7 @@ def done_writes_the_state(folder: Path) -> bool:
 
 
 def done_refuses_while_pending(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     code, out = run(folder, "done")
     return code == 1 and "pending" in out and not (folder / "store" / "state.json").exists()
@@ -450,7 +478,7 @@ def first_draft_by_time_across_transcripts(folder: Path) -> bool:
 
 
 def torn_last_line_is_skipped(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
     (folder / "store").mkdir(parents=True)
     (folder / "store" / "records.jsonl").write_text('{"id": "torn', encoding="utf-8")
     code, _ = run(folder, "extract")
@@ -472,7 +500,7 @@ def harness_records_are_not_requests(folder: Path) -> bool:
 
 
 def invalid_utf8_transcript_is_reported(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n{PASTE_BACK}").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
     bad = folder / "projects" / "proj" / "a-bad.jsonl"
     bad.write_bytes(b"\xff\xfe not text\n")
     code, out = run(folder, "extract")
@@ -480,16 +508,108 @@ def invalid_utf8_transcript_is_reported(folder: Path) -> bool:
 
 
 def quoted_paste_back_is_not_a_draft(folder: Path) -> bool:
-    Session(folder).assistant(f"The reminder line reads: {PASTE_BACK} It marks the draft.").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"The reminder line reads: {PASTE_BACK} It marks the draft.").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     return records(folder) == []
 
 
 def paste_back_with_emphasis_marks_the_draft(folder: Path) -> bool:
-    Session(folder).assistant(f"Draft.\n\n*{PASTE_BACK}*\n").user("SENT> Sent text.").write()
+    Session(folder).assistant(f"{DRAFT}\n\n*{PASTE_BACK}*\n").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     found = records(folder)
-    return len(found) == 1 and found[0].draft == "Draft."
+    return len(found) == 1 and found[0].draft == DRAFT
+
+
+def body_of_another_statement_is_not_a_draft(folder: Path) -> bool:
+    review = folder / "review.md"
+    session = Session(folder).tool("Write", {"file_path": str(review), "content": "Approved."}, "ok")
+    session.bash(f"gh pr review 7 --approve --body-file {review} && gh pr edit 7 --add-label bug", f"{PR_URL}\n").write()
+    _, out = run(folder, "extract")
+    return records(folder) == [] and "skipped" not in out
+
+
+def body_file_from_a_cat_heredoc(folder: Path) -> bool:
+    session = Session(folder).bash(f"S={folder}; cat > $S/body.md <<'EOF'\nHeredoc body.\nEOF", "")
+    session.bash(f"gh pr create --title t --body-file {folder / 'body.md'}", f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Heredoc body."
+
+
+def body_file_written_in_the_same_command(folder: Path) -> bool:
+    command = f"cd {folder} && cat <<'EOF' > body.md\nSame command body.\nEOF\ngh pr create --title t --body-file body.md"
+    Session(folder).bash(command, f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Same command body."
+
+
+def body_file_from_a_copy(folder: Path) -> bool:
+    session = Session(folder).tool("Write", {"file_path": str(folder / "a.md"), "content": "Copied body."}, "ok")
+    session.bash(f"cd {folder}; cp a.md b.md", "")
+    session.bash(f"gh pr create --title t --body-file {folder / 'b.md'}", f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Copied body."
+
+
+def body_file_changed_in_place_is_skipped(folder: Path) -> bool:
+    body = folder / "body.md"
+    session = Session(folder).tool("Write", {"file_path": str(body), "content": "Stale body."}, "ok")
+    session.bash(f"sed -i '' 's/Stale/Fresh/' {body}", "")
+    session.bash(f"gh pr create --title t --body-file {body}", f"{PR_URL}\n").write()
+    _, out = run(folder, "extract")
+    return records(folder) == [] and "no body that the transcript holds" in out
+
+
+def apostrophe_in_a_comment_opens_no_quote(folder: Path) -> bool:
+    body = folder / "b.md"
+    command = f"# it's a note\ncat > {body} <<'EOF'\nCommented body.\nEOF\ngh pr create --title t --body-file {body}"
+    Session(folder).bash(command, f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Commented body."
+
+
+def heredoc_piped_into_the_publisher(folder: Path) -> bool:
+    Session(folder).bash("cat <<'EOF' | gh pr create --title t --body-file -\nPiped body.\nEOF", f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Piped body."
+
+
+def heredoc_piped_into_tee(folder: Path) -> bool:
+    body = folder / "b.md"
+    session = Session(folder).bash(f"cat <<'EOF' | tee {body} > /dev/null\nTee body.\nEOF", "")
+    session.bash(f"gh pr create --title t --body-file {body}", f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Tee body."
+
+
+def cd_into_a_quoted_path_with_a_space(folder: Path) -> bool:
+    command = f"cd \"{folder}/My Docs\" && cat > b.md <<'EOF'\nSpaced body.\nEOF"
+    session = Session(folder).bash(command, "")
+    session.bash(f"gh pr create --title t --body-file '{folder}/My Docs/b.md'", f"{PR_URL}\n").write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == "Spaced body."
+
+
+def skip_prints_once(folder: Path) -> bool:
+    Session(folder).bash(f"gh pr create --title t --body-file {folder / 'gone.md'}", f"{PR_URL}\n").write()
+    _, first = run(folder, "extract")
+    run(folder, "done")
+    _, second = run(folder, "extract")
+    return "gone.md" in first and "gone.md" not in second
+
+
+def jira_link_lines_leave_the_final(folder: Path) -> bool:
+    Session(folder).bash(pr_create("Body for [PROJ-1]."), f"{PR_URL}\n").write()
+    run(folder, "extract")
+    edited = "Body for [PROJ-1].\n\n[PROJ-1]: https://example.atlassian.net/browse/PROJ-1?atlOrigin=abc"
+    fetch(folder, json.dumps({"body": edited, "state": "MERGED"}), NOW)
+    return records(folder)[0].final == "Body for [PROJ-1]."
 
 
 def short_flag_inside_an_option_value(folder: Path) -> bool:
@@ -501,6 +621,20 @@ def short_flag_inside_an_option_value(folder: Path) -> bool:
 
 
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
+    ("draft inside a quote", draft_inside_a_quote),
+    ("draft inside a fence", draft_inside_a_fence),
+    ("unlike final is reported", unlike_final_is_reported),
+    ("body of another statement is not a draft", body_of_another_statement_is_not_a_draft),
+    ("body file from a cat heredoc", body_file_from_a_cat_heredoc),
+    ("body file written in the same command", body_file_written_in_the_same_command),
+    ("body file from a copy", body_file_from_a_copy),
+    ("body file changed in place is skipped", body_file_changed_in_place_is_skipped),
+    ("jira link lines leave the final", jira_link_lines_leave_the_final),
+    ("apostrophe in a comment opens no quote", apostrophe_in_a_comment_opens_no_quote),
+    ("heredoc piped into the publisher", heredoc_piped_into_the_publisher),
+    ("heredoc piped into tee", heredoc_piped_into_tee),
+    ("cd into a quoted path with a space", cd_into_a_quoted_path_with_a_space),
+    ("skip prints once", skip_prints_once),
     ("invalid utf-8 transcript is reported", invalid_utf8_transcript_is_reported),
     ("quoted paste-back is not a draft", quoted_paste_back_is_not_a_draft),
     ("paste-back with emphasis marks the draft", paste_back_with_emphasis_marks_the_draft),
