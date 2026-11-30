@@ -77,6 +77,12 @@ description, an issue or a ticket, a README, a design document, or a plan.
   recommendation between peers is what the writer means. An instruction in it
   uses neither. Keep short sentences and plain words. Docs, code comments, and
   PR descriptions use none of these forms.
+- In a message between people, keep a qualifier on a claim that rests on
+  someone else's work, or on a decision that can change. Write
+  `the post has ideas about why the cache might miss`, not
+  `the post explains why the cache misses`. Write `I'd skip it for now`, not
+  `I'd skip it`. A flat claim makes the writer vouch for a source that the
+  writer did not check.
 - One word, one meaning, for the whole document. Pick one of `check`, `verify`,
   or `confirm`. Then use no other word for it.
 - Code, identifiers, commands, file paths, and quoted errors stay exact. In a
