@@ -109,10 +109,13 @@ These rules apply to every sentence, a reply included.
   commit message or PR description.
   - Write: "The cache key includes the fixture filename, so a rename forces a
     re-record." Not: "We used to key on content, which broke on rename."
-- Name the members, do not count them. A count is a second copy of a list, and
-  nothing updates the copy when the list changes. It rots silently, because a
-  wrong count still reads as a sentence. Worst in comments and config files,
-  where the list being counted is often a few lines away.
+- Name the members, do not count them. In a doc or a comment, a count is a
+  second copy of a list, and it rots when the list changes. It rots silently,
+  because a wrong count still reads as a sentence. Worst in comments and config
+  files, where the list being counted is often a few lines away. In a PR or a
+  report, a count is a claim that the reader cannot check, but the reader can
+  check a name. In a message between people, the prose gate only reports a
+  count, because a chat reply that names every member reads as a list.
 - Name a thing by its exact identifier: a runner label, a job, a variable, an
   option. A description can follow the name, but it never replaces it. "The
   large runner" makes the reader map it back to a label.

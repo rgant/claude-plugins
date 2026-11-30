@@ -16,7 +16,7 @@ public quote.
 Write so that the reader gets the point on the first read and can act on it.
 The reader can be a person or a model. A person skims, and stops reading text
 that sounds generic. A model reads every word, and takes each sentence as a
-true statement about the system. Both readers need the same three things: the
+true statement about the system. Both readers need the same things: the
 facts, how the facts relate, and what to do about them.
 
 ## R1. Name the relation
@@ -102,7 +102,7 @@ After:
 > because the sync function creates the folders itself. The live tree is always
 > current, but the search index can lag behind the tree.
 
-Why it works: the "before" gives four facts and leaves the reader to find the
+Why it works: the "before" lists its facts and leaves the reader to find the
 comparison. The "after" names the comparison ("more reliable than search") and
 joins each reason to it.
 
@@ -644,7 +644,7 @@ After:
 > manual run skipped the keyword, and the bad keyword could fail only in
 > production.
 
-Why it works: the "before" has three pronouns with no clear noun: "that",
+Why it works: the "before" has pronouns with no clear noun: "that",
 "it", and "this". The "after" names each one. It also moves "only" next to the
 words it limits.
 
@@ -756,6 +756,7 @@ In an explanation, these checks are hard. Each one fails the prose gate run.
 - `CONTRACTION`, `PRESENT-PERFECT`, `ING-VERB` for a progressive verb or a trailing "-ing" clause,
   `AND-OR`, `LATIN`, and `SLOP`.
 - The structural checks `TRIPLE`, `NOT-JUST`, `REVERSAL`, `FILLER`, and `ANNOUNCE`.
+- `COUNT`: a count of members, as in `four source tables`.
 
 In an explanation, these checks are advisory. Each one asks a person to read the sentence again,
 and none of them blocks.
@@ -765,7 +766,7 @@ and none of them blocks.
 - `LENGTH-READ`: a sentence over 25 words. If it carries one line of reasoning, keep it whole.
 - `EM-DASH-READ`: an em dash.
 - `ING-READ`: an "-ing" word that can be a modifier, as in "are working documents".
-- `COUNT`, `PRIOR-STATE`, `HEDGE`, and `INTENSIFIER`.
+- `COUNT-READ` for `both` or a count in a message, `PRIOR-STATE`, `HEDGE`, and `INTENSIFIER`.
 
 ## Sources quoted
 

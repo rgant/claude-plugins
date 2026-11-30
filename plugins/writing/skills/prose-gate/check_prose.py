@@ -59,9 +59,15 @@ TRAILING_CONDITION = re.compile(
     re.IGNORECASE,
 )
 # A count of members, not a quantity. ``three billed attempts`` measures. ``fourteen models`` counts a
-# list that nothing keeps in step with the count.
+# list. In a doc the count rots when the list changes, and in a PR a reader cannot check it, so it
+# fails the gate. ``both`` names a pair that the sentence usually names too, so it only reports, and
+# a message between people only reports. A word in COUNT_STOP ends in ``s`` but is no plural noun,
+# as in ``step three is next``. The optional word between is lazy, so ``three lines belongs`` reads
+# ``lines``, the first plural.
+COUNT_STOP = r"(?:is|has|as|was|does|this|its|us|his|thus|plus|less|unless|across|whereas|perhaps|always|besides|yes)\b"
 COUNT_WORD = re.compile(
-    r"\b(both|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\s+(?:[a-z-]+\s+)?([a-z]+s)\b",
+    r"\b(both|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)"
+    rf"\s+(?:(?!{COUNT_STOP})[a-z-]+\s+)??(?!{COUNT_STOP})([a-z]+s)\b",
     re.IGNORECASE,
 )
 COUNT_UNITS = {
@@ -166,12 +172,13 @@ HARD = {
     "REVERSAL",
     "FILLER",
     "ANNOUNCE",
+    "COUNT",
 }
 # HEDGE and INTENSIFIER match a word that carries a fact in some sentences,
 # such as "usually 5432". They report without failing the gate.
 ADVISORY = {
     "TRAILING-CONDITION",
-    "COUNT",
+    "COUNT-READ",
     "PRIOR-STATE",
     "LENGTH-READ",
     "MODAL-READ",
@@ -504,9 +511,13 @@ def inspect(sentence: str, *, message: bool = False, procedural: bool = False) -
         trailing = TRAILING_CONDITION.search(bare)
         if trailing:
             found.append(("TRAILING-CONDITION", trailing.group(1)))
-    counted = COUNT_WORD.search(bare)
-    if counted and counted.group(2).lower() not in COUNT_UNITS:
-        found.append(("COUNT", f"{counted.group(1)} ... {counted.group(2)}"))
+    # Each count reports, so a ``both`` or a unit early in a sentence cannot hide a later count.
+    counts = [match for match in COUNT_WORD.finditer(bare) if match.group(2).lower() not in COUNT_UNITS]
+    firm_counts = [match for match in counts if match.group(1).lower() != "both"]
+    if counts:
+        counted = (firm_counts or counts)[0]
+        rule = "COUNT" if firm_counts and not message else "COUNT-READ"
+        found.append((rule, f"{counted.group(1)} ... {counted.group(2)}"))
     for pattern in (PARTICIPIAL,) if message else (PROGRESSIVE, PARTICIPIAL):
         for match in pattern.finditer(bare):
             word = match.group(match.lastindex or 0).lower()
