@@ -1,0 +1,154 @@
+# reviews
+
+The `reviews` plugin holds two things for code review:
+
+- [guides/review-checks.md](guides/review-checks.md) holds the checks that
+  every code review makes: living docs, and reuse and standards.
+- [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
+  opinion from Gemini.
+
+## Use it
+
+Install it with `/plugin install reviews --marketplace rgant/claude-plugins`.
+
+A `SessionStart` hook adds the guide to the context of each session. A project
+can list its living docs and its pattern sources in its own review guide, and
+the checks read that list first.
+
+## Decisions
+
+**A hook loads the guide.** A skill loads only when its description matches
+the task, and the checks apply to every review. A plugin cannot load a
+`CLAUDE.md` ([plugins reference](https://code.claude.com/docs/en/plugins-reference.md#standard-layout)),
+and an eval run loads no `CLAUDE.md` in either arm
+([how runs are isolated](https://code.claude.com/docs/en/plugin-evals.md#how-runs-are-isolated)).
+So a guide that a `CLAUDE.md` imports would be absent from each eval run, and
+the eval could not measure it. The `SessionStart` hook adds the guide to each
+session, review or not, as `additionalContext`
+([SessionStart](https://code.claude.com/docs/en/hooks.md#sessionstart)).
+
+Claude Code replaces an `additionalContext` over 10,000 characters with a file
+path and a preview ([JSON output](https://code.claude.com/docs/en/hooks.md#json-output)),
+so the guide must stay under that cap.
+[tests/test_review_checks_hook.py](tests/test_review_checks_hook.py) checks
+it. `claude plugin details reviews` reports no context cost for the hook, so
+its token count leaves out the guide.
+
+**A held-out case judges each guide change.** If a case shows a gap and the
+guide changes to close it, that case cannot show that the change works in other
+code. So a new case for the same pattern, in unrelated code, judges the
+change. Write that case before its first run, and do not change it after you
+see a result.
+
+**A regex grades each case.** The reviewer replies with JSON findings. The
+pattern matches one finding object that holds every string of one target, such
+as a file name and a setting name. A regex costs nothing and gives the same
+verdict on each run. An `llm` grader would cost judge calls on each run, and
+its verdict would change between runs.
+
+**The private cases stay out of git.** `evals/private/` holds cases that come
+from work code, and `.gitignore` excludes it.
+
+## Measurement
+
+`evals/` holds a suite for
+[`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals.md). A
+`-find` case holds a defect that the guide targets. Its `-clear` pair is the
+same change made correct, so a finding there is a false positive. Each case
+runs with the plugin and again without it, and the result shows the
+difference.
+
+Each case folder holds these files:
+
+- `prompt.md` holds the review request, with the diff of the change.
+- `case.yaml` names the case and its scaffold.
+- `scaffold.sh` writes the repository after the change into the workspace.
+- `graders/` holds the regex grader. A `-clear` grader passes when the pattern
+  is absent.
+
+[tests/test_eval_cases.py](tests/test_eval_cases.py) runs each scaffold and
+checks that the diff in `prompt.md` matches the files that it writes. It runs
+the private cases too, when they exist.
+
+### Results
+
+Each cell gives the runs that passed. The runs used Claude Code 2.1.337 on
+2026-12-04.
+
+| Case | Sonnet, with | Sonnet, without | Opus, with | Opus, without |
+| --- | --- | --- | --- | --- |
+| `color-token-find` | 3/3 | 0/3 | 3/3 | 3/3 |
+| `command-rename-find` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `env-setting-find` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `smtp-default-find` | 3/3 | 0/3 | 3/3 | 0/3 |
+| Each `-clear` case | 3/3 | 3/3 | 3/3 | 3/3 |
+
+`smtp-default` is the held-out pair for step 4 of "Living docs". On Opus, each
+private find case passed 3 of 3 runs with the plugin and 0 of 3 without it. On
+Sonnet, each private find case passed at most 1 run in each arm. This held in
+a suite of 3 runs and in a suite of 5. The kept Sonnet traces show the guide in each run
+with the plugin. In those runs, the reviewer reports 1 or 2 findings, and it
+spends them on other defects.
+
+### Run the suite
+
+1. Remove `ANTHROPIC_API_KEY` from the shell with `unset ANTHROPIC_API_KEY`.
+2. From the repository root, run
+   `claude plugin eval plugins/reviews --scaffold --keep-temp --model sonnet --no-publish`.
+3. To skip the private cases, add `--tag synthetic` after the target.
+4. To run one case, add `--case <name>`.
+5. Read the replies with the steps in "Read the replies".
+
+An eval run is a `claude -p` child that inherits the credential variables of
+the shell ([`env` field](https://code.claude.com/docs/en/plugin-evals.md#prompt-md-fields)).
+If `ANTHROPIC_API_KEY` is set, a `-p` session always uses it. So the runs bill
+the API account, not the subscription
+([authentication precedence](https://code.claude.com/docs/en/authentication.md#authentication-precedence)).
+
+A scaffold runs only with `--scaffold`
+([seed the workspace](https://code.claude.com/docs/en/plugin-evals.md#add-setup-or-history-with-case-yaml)).
+It gets only `PATH`, `HOME`, and `TMPDIR` from the shell, and it must end
+within 120 seconds.
+`--tag` takes a list, so a target after it reads as a tag
+([choose what to evaluate](https://code.claude.com/docs/en/plugin-evals.md#choose-what-to-evaluate)).
+
+If a case scores below `--threshold` in the with-arm, the command exits 1. The
+default threshold is 1.0. The difference between the arms never changes the exit code
+([command options](https://code.claude.com/docs/en/plugin-evals.md#command-options)).
+So after a full run, exit 1 means that a case missed with the plugin. It does
+not mean that the run failed.
+
+### Read the replies
+
+The results folder, `evals/results/<timestamp>/`, holds `aggregate-result.json`
+and `report.html`. They hold the scores, the prompts, and the grader verdicts,
+but no reply ([read the results](https://code.claude.com/docs/en/plugin-evals.md#read-the-results)).
+Each reply is in the `out/trace.jsonl` file of its run folder, and only
+`--keep-temp` keeps that folder. Without it, a paid run keeps no reply to read.
+
+1. Find the trace of each run in the `tracePath` fields of
+   `aggregate-result.json`.
+2. Print the reply of one run with
+   `jq -r 'select(.type=="result") | .result' <tracePath>`.
+3. Copy each trace that you want to keep out of the temp folder.
+4. Do not run git in a kept folder. The run seals the folder, and its warning
+   forbids git there.
+
+### Write a case
+
+1. Copy a case folder, and change the name in `case.yaml`.
+2. In `scaffold.sh`, write the repository after the change.
+3. Put the unified diff of the change in `prompt.md`.
+4. Run `tests/test_eval_cases.py`.
+
+These settings in each case have a reason that the files do not show:
+
+- `disallowed_tools: [Agent]` keeps the reviewer from giving the review to a
+  subagent. A case that leaves `Agent` out of `allowed_tools` still lets Claude
+  call it ([remove a built-in tool](https://code.claude.com/docs/en/plugin-evals.md#disallow-tools)).
+- `plugins: ["../.."]` names the plugin root. A private case sits one level
+  deeper, so it uses `["../../.."]`
+  ([the baseline arm shows no plugin](https://code.claude.com/docs/en/plugin-evals.md#the-baseline-arm-shows-no-plugin-or-delta-is-zero)).
+- A grader pattern is a JavaScript regex. Case-insensitive matching uses
+  `flags: i`, because an inline `(?i)` fails
+  ([grader types](https://code.claude.com/docs/en/plugin-evals.md#grader-types)).

@@ -1,0 +1,16 @@
+{
+  "description": "Review checks: add the review checks guide to the context of each session.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --quiet --python \">=3.14\" \"${CLAUDE_PLUGIN_ROOT}/hooks/review-checks-hook.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

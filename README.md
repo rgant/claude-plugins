@@ -9,8 +9,10 @@ Install only the plugins you want. Each plugin works on its own.
   Simplified Technical English for procedures, and a guide for explanations. It
   also holds the skills that apply them, and hooks that check prose as Claude
   writes it.
-- [reviews](plugins/reviews/) gets second-opinion code reviews from other
-  models. See [gemini-review](plugins/reviews/skills/gemini-review/README.md).
+- [reviews](plugins/reviews/) holds the checks that every code review makes,
+  for living docs and for reuse. A hook loads its guide in each session. It
+  also gets second-opinion code reviews from other models. See
+  [gemini-review](plugins/reviews/skills/gemini-review/README.md).
 - [statusline](plugins/statusline/) is a status line with the folder, git state,
   model, context use, and session tokens. Run `/statusline:setup` after you
   install it.

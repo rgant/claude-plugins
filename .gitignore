@@ -3,3 +3,7 @@ __pycache__/
 .superpowers/
 tests/private-names.txt
 tests/private-corpus/
+
+# claude plugin eval writes each run here. The private cases hold work code.
+plugins/*/evals/results/
+plugins/reviews/evals/private/
