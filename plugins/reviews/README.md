@@ -72,18 +72,32 @@ the private cases too, when they exist.
 
 ### Results
 
-Each cell gives the runs that passed. The runs used Claude Code 2.1.337 on
-2026-12-04.
+Each cell gives the runs that passed. The `color-token` and `smtp-default`
+runs used Claude Code 2.1.337 on 2026-12-04. The `flag-rename` and
+`webhook-secret` runs used Claude Code 2.1.339 on 2026-12-07. The new `-clear`
+cases ran with `--ablation none`, so they have no run without the plugin.
 
 | Case | Sonnet, with | Sonnet, without | Opus, with | Opus, without |
 | --- | --- | --- | --- | --- |
 | `color-token-find` | 3/3 | 0/3 | 3/3 | 3/3 |
-| `command-rename-find` | 3/3 | 3/3 | 3/3 | 3/3 |
-| `env-setting-find` | 3/3 | 3/3 | 3/3 | 3/3 |
 | `smtp-default-find` | 3/3 | 0/3 | 3/3 | 0/3 |
-| Each `-clear` case | 3/3 | 3/3 | 3/3 | 3/3 |
+| `flag-rename-find` | 3/3 | 1/3 | 3/3 | 3/3 |
+| `webhook-secret-find` | 3/3 | 0/3 | 3/3 | 0/3 |
+| `smtp-default-clear` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `color-token-clear` | 3/3 | 3/3 | 3/3 | 3/3 |
+| `flag-rename-clear` | 3/3 | not run | 3/3 | not run |
+| `webhook-secret-clear` | 3/3 | not run | 3/3 | not run |
 
-`smtp-default` is the held-out pair for step 4 of "Living docs". On Opus, each
+`smtp-default` is the held-out pair for step 4 of "Living docs".
+`flag-rename` and `webhook-secret` are held-out pairs written before any run.
+`flag-rename` tests steps 2 and 3: the diff renames a flag, and a runbook that
+the diff leaves alone still shows `--out-dir`. `webhook-secret` tests step 4:
+the diff adds a required setting, and its line in `.env.example` gives the form
+of the value but no source. Each diff holds other plausible defects, and the
+prompt asks for a normal review. Opus without the plugin reads the runbook and
+finds the `flag-rename` defect, so that case separates the arms on Sonnet only.
+The Sonnet run without the plugin that passed `flag-rename-find` names the
+cron job, not the runbook. On Opus, each
 private find case passed 3 of 3 runs with the plugin and 0 of 3 without it. On
 Sonnet, each private find case passed at most 1 run in each arm. This held in
 a suite of 3 runs and in a suite of 5. The kept Sonnet traces show the guide in each run
@@ -96,8 +110,21 @@ spends them on other defects.
 2. From the repository root, run
    `claude plugin eval plugins/reviews --scaffold --keep-temp --model sonnet --no-publish`.
 3. To skip the private cases, add `--tag synthetic` after the target.
-4. To run one case, add `--case <name>`.
-5. Read the replies with the steps in "Read the replies".
+4. To run one case, add `--case <name>`. `--case` takes a glob
+   ([choose what to evaluate](https://code.claude.com/docs/en/plugin-evals.md#choose-what-to-evaluate)).
+   Claude Code 2.1.337 matches `*` in that glob, but a brace list or a
+   character class matches no case. To run two cases that no `*` pattern
+   separates, run the command once for each case.
+5. To set a spending cap, add `--max-cost-usd <usd>`. The cap limits the list
+   price estimate of the run, not the plan usage. Runs that already started
+   finish, so the spend can pass the cap. If a run does not start, the command
+   exits 2 with partial results
+   ([command options](https://code.claude.com/docs/en/plugin-evals.md#command-options)).
+6. To check false positives only, add `--ablation none --case '*-clear'`. A
+   `-clear` case checks only for a false positive. The run without the plugin
+   adds cost and no information. `--ablation none` runs one arm
+   ([score against the no-plugin baseline](https://code.claude.com/docs/en/plugin-evals.md#compare-against-a-no-plugin-baseline)).
+7. Read the replies with the steps in "Read the replies".
 
 An eval run is a `claude -p` child that inherits the credential variables of
 the shell ([`env` field](https://code.claude.com/docs/en/plugin-evals.md#prompt-md-fields)).

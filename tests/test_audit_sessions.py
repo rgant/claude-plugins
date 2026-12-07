@@ -24,7 +24,7 @@ SPEC.loader.exec_module(audit_sessions)
 
 STAMP = "2026-11-03T10:00:00Z"
 # A line that `--sessions` prints: a check name and a session ID.
-SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation) \S+$")
+SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews) \S+$")
 
 
 def tool_use(name: str, tool_input: dict[str, object]) -> str:
@@ -134,6 +134,7 @@ def run_records_each_session_and_no_text(folder: Path) -> bool:
         and "PRIVATE-MARKER" not in recorded[0]
         and "run" in record
         and session["month"] == "2026-11"
+        and session["day"] == "2026-11-03"
         and session["counts"]["tests"]["MagicMock"] == 1
     )
 
@@ -326,7 +327,7 @@ def report_of_keyless_check_has_only_month_sessions_skipped(_folder: Path) -> bo
     months = {"2026-11": audit_sessions.MonthTotals(sessions=1)}
     lines = audit_sessions.report(months, ["delegation"]).splitlines()
     rows = [line for line in lines if line.startswith("|")]
-    return rows == ["| Month | Sessions | Skipped |", "| --- | --- | --- |", "| 2026-11 | 1 | 0 |"]
+    return rows == ["| Period | Sessions | Skipped |", "| --- | --- | --- |", "| 2026-11 | 1 | 0 |"]
 
 
 def empty_projects_records_nothing(folder: Path) -> bool:
@@ -407,6 +408,83 @@ def debugging_skill_name_must_end_with_the_skill(_folder: Path) -> bool:
     return debugging_counts(lines).get("debug_skill") == 1
 
 
+def prose_counts(lines: list[str]) -> dict[str, int]:
+    return dict(audit_sessions.audit_session(lines, audit_sessions.CHECKS).counts["prose"])
+
+
+def reviews_counts(lines: list[str]) -> dict[str, int]:
+    return dict(audit_sessions.audit_session(lines, audit_sessions.CHECKS).counts["reviews"])
+
+
+def doc_edit_and_gate_runs_count(_folder: Path) -> bool:
+    lines = [
+        tool_use("Edit", {"file_path": "/repo/docs/setup.md", "old_string": "a", "new_string": "b"}),
+        tool_use("Write", {"file_path": "/repo/CLAUDE.md", "content": "x"}),
+        tool_use("Write", {"file_path": "/Users/x/.claude/projects/p/memory/note.md", "content": "x"}),
+        tool_use("Write", {"file_path": "/private/tmp/draft.md", "content": "x"}),
+        tool_use("Write", {"file_path": "/repo/app.py", "content": "x"}),
+        tool_use("Bash", {"command": 'uv run "/p/skills/prose-gate/check_prose.py"'}),
+        tool_use("Bash", {"command": "uv run plugins/writing/tests/test_check_prose.py"}),
+        tool_use("Bash", {"command": "grep -n x plugins/writing/skills/prose-gate/check_prose.py"}),
+        tool_use("Bash", {"command": "cd /repo && plugins/writing/skills/prose-gate/check_prose.py --files a.md"}),
+        tool_use("Skill", {"skill": "writing:prose-gate"}),
+    ]
+    return prose_counts(lines) == {"doc_edit": 1, "gate": 3}
+
+
+def review_findings_count(_folder: Path) -> bool:
+    finding = {"file": "README.md", "summary": "s", "failure_scenario": "f"}
+    code = {"file": "app.py", "summary": "s", "failure_scenario": "f"}
+    lines = [
+        reply("Two findings.\n\n```json\n" + json.dumps([finding, code]) + "\n```"),
+        reply("No findings.\n\n```json\n[]\n```"),
+        reply('Some data.\n\n```json\n[{"name": "x"}]\n```'),
+        tool_use("ReportFindings", {"findings": [code]}),
+    ]
+    return reviews_counts(lines) == {"review": 3, "findings": 3, "doc_findings": 1}
+
+
+def sessions_flag_lists_doc_edits_and_reviews(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    doc = tool_use("Write", {"file_path": "/repo/README.md", "content": "x"})
+    code = {"file": "app.py", "summary": "s", "failure_scenario": "f"}
+    review = reply("```json\n" + json.dumps([code]) + "\n```")
+    (project / "docs.jsonl").write_text(doc + "\n", encoding="utf-8")
+    (project / "review.jsonl").write_text(review + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = sorted(line for line in out.getvalue().splitlines() if SESSION_LINE.match(line))
+    return listed == ["prose docs", "reviews review"]
+
+
+def split_reports_before_and_from_a_date(folder: Path) -> bool:
+    totals = folder / "totals.jsonl"
+    entry = {"skipped": 0, "counts": {"tests": {"noqa": 1}}}
+    sessions = {
+        "early": {"month": "2026-11", "day": "2026-11-20", **entry},
+        "late": {"month": "2026-11", "day": "2026-11-27", **entry},
+        "october": {"month": "2026-10", **entry},
+        "undated": {"month": "2026-11", **entry},
+        "unknown": {"month": "unknown", **entry},
+    }
+    totals.write_text(json.dumps({"run": "2026-12-01T00:00:00+00:00", "sessions": sessions}) + "\n", encoding="utf-8")
+    rows = audit_sessions.monthly(audit_sessions.recorded_sessions(totals).values(), "2026-11-25")
+    sizes = {name: totals.sessions for name, totals in rows.items()}
+    return sizes == {"before 2026-11-25": 2, "from 2026-11-25": 1, "2026-11, no date": 1, "unknown": 1}
+
+
+def split_flag_prints_the_rows(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    (project / "session.jsonl").write_text(tool_use("Bash", {"command": "ls"}) + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl", "--split", "2026-11-04")
+    return code == 0 and "| before 2026-11-04 |" in out.getvalue() and "| 2026-11 |" not in out.getvalue()
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a Write to a test file counts the pattern", write_to_test_file_counts_the_pattern),
     ("an Edit counts only the added lines", edit_counts_only_added_lines),
@@ -441,6 +519,11 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a JSON line that is not an object is skipped", json_line_that_is_not_an_object_is_skipped),
     ("a skill name that only contains systematic-debugging does not count", debugging_skill_name_must_end_with_the_skill),
     ("the report of a check with no keys has only Month, Sessions and Skipped", report_of_keyless_check_has_only_month_sessions_skipped),
+    ("a doc edit and a gate run count, and an agent file, memory, draft, or gate test does not", doc_edit_and_gate_runs_count),
+    ("a review array counts its findings and doc findings, and other JSON does not", review_findings_count),
+    ("--sessions lists a doc edit with no gate and a review with no doc finding", sessions_flag_lists_doc_edits_and_reviews),
+    ("--split puts each dated session on its side, and an undated one in its own row", split_reports_before_and_from_a_date),
+    ("--split prints the before and from rows, not months", split_flag_prints_the_rows),
 ]
 
 

@@ -70,6 +70,10 @@ the sessions follow the guides that the shared `CLAUDE.md` loads. It reads the
 transcripts in `~/.claude/projects`, and it appends counts, with no transcript
 text, to `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add
 `--sessions` to list each flagged session as the check name and the session ID.
+To compare the sessions before and after a guide change, add
+`--split YYYY-MM-DD` with the date of the change. A record from before the
+audit kept dates has only a month, so a split inside that month puts it in its
+own row.
 
 [tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to suggest a
 run when the last one is more than 21 days old. To set it up on a new machine,

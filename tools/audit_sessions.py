@@ -16,6 +16,16 @@ A session with bug words and no table is a reason to read it. The `delegation` c
 Agent call as a fork or a fresh subagent. It also counts each fresh call whose brief asks for a plan,
 a design or a choice, because `plugins/delegation/guides/delegation-core.md` gives that work to a
 fork. `JUDGMENT_ASK` says which briefs count. A session with such a call is a reason to read it.
+The `prose` check counts each edit of a Markdown document and each run of the prose gate that
+`plugins/writing/skills/prose-gate/SKILL.md` asks for, so a session that edits a document and never
+runs the gate is a reason to read it. The `reviews` check counts the findings of each code review,
+and the findings on a Markdown file, because the living-docs checks of
+`plugins/reviews/guides/review-checks.md` report a doc that a diff makes false.
+
+Each record keeps the date that a session started. `--split DATE` reports the sessions before that
+date and the sessions from that date in two rows, so a reader can compare the sessions before and
+after a guide change. A record that holds only a month goes to its own row when the date splits
+that month.
 
 A fork transcript copies its parent's history up to the call that started it. The audit cuts that
 history off, so the parent's events count once.
@@ -42,7 +52,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 DEFAULT_PROJECTS = Path.home() / ".claude" / "projects"
@@ -85,6 +95,16 @@ JUDGMENT_ASK = re.compile(
 # These agents only read, so a judgment word in their brief names what to report, such as the
 # recommendations of an article, not a decision to make.
 READ_ONLY_AGENTS = frozenset({"web-fetch", "Explore", "claude-code-guide"})
+# An agent instruction file addresses a model, and the prose gate skips it. A file under `.claude/`
+# is a memory or a setting, and a file under a temp folder is a draft that the gate reads from stdin.
+NOT_A_DOC = re.compile(r"(?:^|/)(?:CLAUDE|AGENTS|GEMINI)\.md$|/\.claude/|^/(?:private/)?tmp/")
+# The gate script, and not its test file `test_check_prose.py`.
+# A gate run names the script as the program, or as the target of `uv run` or `python`. A `grep` or a
+# `cat` of the script reads it, and does not run it.
+GATE_SCRIPT = re.compile(r"(?:^|[;&|(]\s*|\b(?:uv run|python3?)\b[^;&|\n]*?\s)[\"']?(?:[^\s\"']*/)?check_prose\.py\b")
+GATE_SKILL = "writing:prose-gate"
+# A code review ends its reply with a fenced JSON array of findings.
+FINDINGS_BLOCK = re.compile(r"```json\s*(\[.*?\])\s*```", re.DOTALL)
 # Text that Claude Code adds to a prompt, which the user did not type.
 ADDED_TEXT = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 
@@ -106,6 +126,11 @@ class SessionResult:
     @property
     def month(self) -> str:
         return self.started[:7] or "unknown"
+
+    @property
+    def day(self) -> str:
+        """Return the start date, or an empty string for a record that holds only a month."""
+        return self.started[:10] if len(self.started) >= 10 else ""
 
 
 @dataclass
@@ -245,10 +270,56 @@ def delegation_check(event: Event) -> Counter[str]:
     return +counts
 
 
+def prose_check(event: Event) -> Counter[str]:
+    """Count each edit of a Markdown document, and each run of the prose gate."""
+    counts: Counter[str] = Counter()
+    for name, tool_input in tool_uses(event):
+        path = tool_input.get("file_path")
+        if name in {"Write", "Edit", "MultiEdit"} and isinstance(path, str) and path.endswith(".md"):
+            counts["doc_edit"] += not NOT_A_DOC.search(path)
+        command = tool_input.get("command")
+        counts["gate"] += name == "Bash" and isinstance(command, str) and bool(GATE_SCRIPT.search(command))
+        counts["gate"] += name == "Skill" and tool_input.get("skill") == GATE_SKILL
+    return +counts
+
+
+def review_arrays(event: Event) -> Iterator[list[dict[str, object]]]:
+    """Yield the findings of each review in an event: a `ReportFindings` call, or a JSON array at the end of a reply.
+
+    A review with no finding ends with an empty array, so an empty array counts as a review. A
+    non-empty array counts only when its items carry `failure_scenario`, the key of a review
+    finding, so another JSON array in a reply does not count.
+    """
+    for name, tool_input in tool_uses(event):
+        if name == "ReportFindings" and isinstance(tool_input.get("findings"), list):
+            yield [item for item in tool_input["findings"] if isinstance(item, dict)]
+    for text in message_texts(event, "assistant"):
+        for block in FINDINGS_BLOCK.findall(text):
+            try:
+                items = json.loads(block)
+            except json.JSONDecodeError:
+                continue
+            found = [item for item in items if isinstance(item, dict) and "failure_scenario" in item]
+            if found or items == []:
+                yield found
+
+
+def reviews_check(event: Event) -> Counter[str]:
+    """Count the reviews, their findings, and the findings on a Markdown file."""
+    counts: Counter[str] = Counter()
+    for found in review_arrays(event):
+        counts["review"] += 1
+        counts["findings"] += len(found)
+        counts["doc_findings"] += sum(str(item.get("file", "")).endswith(".md") for item in found)
+    return +counts
+
+
 CHECKS: dict[str, Check] = {
     "tests": Check(count=tests_check, flagged=lambda counts: counts["flagged"] > 0),
     "debugging": Check(count=debugging_check, flagged=lambda counts: counts["bug_words"] > 0 and counts["table"] == 0),
     "delegation": Check(count=delegation_check, flagged=lambda counts: counts["fresh_judgment"] + counts["plan_agent"] > 0),
+    "prose": Check(count=prose_check, flagged=lambda counts: counts["doc_edit"] > 0 and counts["gate"] == 0),
+    "reviews": Check(count=reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),
 }
 
 
@@ -351,6 +422,7 @@ def record(sessions: Mapping[str, SessionResult], totals: Path) -> None:
     entries = {
         session_id: {
             "month": result.month,
+            "day": result.day,
             "skipped": result.skipped,
             "counts": {name: dict(counts) for name, counts in result.counts.items()},
         }
@@ -377,17 +449,31 @@ def recorded_sessions(totals: Path) -> dict[str, SessionResult]:
                 entries = json.loads(line)["sessions"]
                 for session_id, entry in entries.items():
                     counts = {name: Counter(values) for name, values in entry["counts"].items()}
-                    sessions[session_id] = SessionResult(started=entry["month"], skipped=entry["skipped"], counts=counts)
+                    started = entry.get("day") or entry["month"]
+                    sessions[session_id] = SessionResult(started=started, skipped=entry["skipped"], counts=counts)
             except ValueError, KeyError, TypeError, AttributeError:
                 continue
     return sessions
 
 
-def monthly(results: Iterable[SessionResult]) -> dict[str, MonthTotals]:
-    """Sum the sessions for each month. For each key of a check, count the sessions above 0 and the sum."""
+def period(result: SessionResult, split: str) -> str:
+    """Name the row of *result*: its month, or the side of the *split* date that it falls on."""
+    if not split:
+        return result.month
+    if result.month == "unknown":
+        return result.month
+    if result.day:
+        return f"before {split}" if result.day < split else f"from {split}"
+    if result.month == split[:7]:
+        return f"{result.month}, no date"
+    return f"before {split}" if result.month < split[:7] else f"from {split}"
+
+
+def monthly(results: Iterable[SessionResult], split: str = "") -> dict[str, MonthTotals]:
+    """Sum the sessions for each month, or for each side of *split*. For each key of a check, count the sessions above 0 and the sum."""
     months: dict[str, MonthTotals] = {}
     for result in results:
-        month = months.setdefault(result.month, MonthTotals())
+        month = months.setdefault(period(result, split), MonthTotals())
         month.sessions += 1
         month.skipped += result.skipped
         for name, counts in result.counts.items():
@@ -405,7 +491,7 @@ def report(months: Mapping[str, MonthTotals], checks: Iterable[str]) -> str:
     for name in checks:
         keys = sorted({key for month in months.values() for key in month.checks.get(name, {})})
         out.append(f"## {name}\n\nEach cell is sessions / count.\n")
-        out.append("| " + " | ".join(["Month", "Sessions", "Skipped", *(f"`{key}`" for key in keys)]) + " |")
+        out.append("| " + " | ".join(["Period", "Sessions", "Skipped", *(f"`{key}`" for key in keys)]) + " |")
         out.append("|" + " --- |" * (len(keys) + 3))
         for month_name, month in months.items():
             check = month.checks.get(name, {})
@@ -424,6 +510,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--projects", type=Path, default=DEFAULT_PROJECTS, help="the folder of transcripts")
     parser.add_argument("--sessions", action="store_true", help="also print the check name and the ID of each flagged session")
+    parser.add_argument("--split", type=date.fromisoformat, help="report the sessions before and from this date (YYYY-MM-DD), not by month")
     args = parser.parse_args(argv)
     unreadable: list[str] = []
     uncut: list[str] = []
@@ -438,7 +525,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"{name} {session_id}")
     totals = totals_path()
     record(current, totals)
-    print(report(monthly(recorded_sessions(totals).values()), CHECKS))
+    split = args.split.isoformat() if args.split else ""
+    print(report(monthly(recorded_sessions(totals).values(), split), CHECKS))
     for session_id in unreadable:
         print(f"Could not read the transcript of session {session_id}.")
     for session_id in uncut:

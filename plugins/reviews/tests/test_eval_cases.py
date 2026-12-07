@@ -29,18 +29,26 @@ def finding(**fields: str) -> str:
 # For each public find case: a reply that names the defect, and a reply that reviews the same
 # files and misses it. A -clear case has a false finding that its pattern must catch, and a
 # correct reply (CLEAR_REPLY) that the pattern must leave alone. The -clear sample is the
-# paired -find good reply, unless the case lists its own.
+# paired -find good reply, unless the case lists its own. SOUND holds a finding that a reviewer
+# can make on the correct change, so a -clear pattern must leave it alone too.
 GOOD = {
     "color-token": finding(file="src/Alert.css", problem="The color #c0392b is hard-coded. Use the --color-danger token."),
-    "command-rename": finding(file="README.md", problem="The README still runs test:unit, and the script has a new name."),
-    "env-setting": finding(file="src/storage.ts", problem="STORAGE_BUCKET is required, and docs/setup.md does not list it."),
+    "flag-rename": finding(file="docs/operations.md", problem="The cron command still passes --out-dir, and the flag is now --output-dir."),
     "smtp-default": finding(file="src/config.ts", problem="SMTP_HOST has no default. The README does not say where its value comes from."),
+    "webhook-secret": finding(
+        file=".env.example", problem="WEBHOOK_SIGNING_SECRET is required, and its line does not say where to get the value."
+    ),
 }
 MISS = {
     "color-token": finding(file="src/Alert.css", problem="The padding looks uneven."),
-    "command-rename": finding(file="README.md", problem="The heading has a typo."),
-    "env-setting": finding(file="src/storage.ts", problem="The import is unused."),
+    "flag-rename": finding(file="src/reportgen/cli.py", problem="The command returns 0 after an error."),
     "smtp-default": finding(file="src/mail.ts", problem="The function name is unclear."),
+    "webhook-secret": finding(file="src/webhooks.ts", problem="The handler signs JSON.stringify of the body, not the raw body."),
+}
+SOUND = {
+    "flag-rename": finding(
+        file="src/reportgen/cli.py", problem="The rename drops --out-dir with no alias, so a nightly cron job outside the repo breaks."
+    ),
 }
 FALSE_FINDING = {
     "color-token": finding(file="src/Legacy.css", problem="This stylesheet has a hard-coded color."),
@@ -99,6 +107,8 @@ def check_samples(case: Path, grader: dict[str, str], pattern: str) -> None:
     else:
         check(regex.search(false) is not None, f"{case.name}: the pattern misses a false finding")
         check(regex.search(CLEAR_REPLY) is None, f"{case.name}: the pattern matches a correct clear reply")
+        sound = SOUND.get(topic, CLEAR_REPLY)
+        check(regex.search(sound) is None, f"{case.name}: the pattern matches a sound finding")
 
 
 def check_diff(case: Path, workspace: Path) -> None:
