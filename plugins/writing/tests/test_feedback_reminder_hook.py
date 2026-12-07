@@ -17,15 +17,22 @@ sys.path.insert(0, str(ROOT / "skills" / "reviewing-edit-feedback"))
 from extract_feedback import PASTE_BACK  # noqa: E402
 
 SKILL = "writing:reviewing-edit-feedback"
+OPTION = "CLAUDE_PLUGIN_OPTION_FEEDBACK_LOOP"
+# The off notice names the option as `/config` shows it, so the test reads the title from the manifest.
+TITLE = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["userConfig"]["feedback_loop"]["title"]
 
 
 def stamp(days_ago: float) -> str:
     return (datetime.now(UTC) - timedelta(days=days_ago)).isoformat(timespec="seconds")
 
 
-def run(folder: Path, *, data: bool = True) -> subprocess.CompletedProcess[str]:
+def run(folder: Path, *, data: bool = True, loop: str | None = "true") -> subprocess.CompletedProcess[str]:
+    """Run the hook. *loop* is the value of the `feedback_loop` option, and None leaves it unset."""
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(folder / "config"))
     env.pop("CLAUDE_PLUGIN_DATA", None)
+    env.pop(OPTION, None)
+    if loop is not None:
+        env[OPTION] = loop
     if data:
         env["CLAUDE_PLUGIN_DATA"] = str(folder / "data")
     payload = json.dumps({"hook_event_name": "SessionStart", "source": "startup"})
@@ -38,8 +45,10 @@ def store(folder: Path) -> Path:
     return path
 
 
-def seed(folder: Path, *, last_review: str | None, extracted: bool = True) -> None:
+def seed(folder: Path, *, last_review: str | None, extracted: bool = True, records: bool = True) -> None:
     """Write the state files. A recent extraction time keeps the hook from starting an extraction."""
+    if records:
+        (store(folder) / "records.jsonl").write_text('{"id": "r1"}\n', encoding="utf-8")
     if last_review is not None:
         (store(folder) / "state.json").write_text(json.dumps({"last_review": last_review}), encoding="utf-8")
     if extracted:
@@ -146,6 +155,49 @@ def bad_timestamp_recovers(folder: Path) -> bool:
     return times.get("last_extract") not in {None, "garbage"}
 
 
+def unset_option_stores_nothing(folder: Path) -> bool:
+    seed(folder, last_review=stamp(8), extracted=False, records=False)
+    proc = run(folder, loop=None)
+    feedback = store(folder)
+    return quiet(proc) and not (feedback / "reminder.json").exists() and not (feedback / "extract.log").exists()
+
+
+def mixed_case_option_reminds(folder: Path) -> bool:
+    seed(folder, last_review=stamp(8))
+    return reminds(run(folder, loop=" True "))
+
+
+def empty_store_is_quiet(folder: Path) -> bool:
+    seed(folder, last_review=None, records=False)
+    return quiet(run(folder))
+
+
+def off_with_a_store_notices_once(folder: Path) -> bool:
+    seed(folder, last_review=stamp(8), extracted=False)
+    first = run(folder, loop="false")
+    second = run(folder, loop="false")
+    notice = first.returncode == 0 and TITLE in json.loads(first.stdout)["hookSpecificOutput"]["additionalContext"]
+    return notice and quiet(second) and not (store(folder) / "extract.log").exists()
+
+
+def empty_records_file_is_quiet(folder: Path) -> bool:
+    seed(folder, last_review=None, records=False)
+    (store(folder) / "records.jsonl").write_text("", encoding="utf-8")
+    return quiet(run(folder)) and quiet(run(folder, loop="false"))
+
+
+def off_again_notices_again(folder: Path) -> bool:
+    seed(folder, last_review=stamp(2))
+    first = run(folder, loop="false")
+    run(folder, loop="true")
+    again = run(folder, loop="false")
+    return not quiet(first) and TITLE in again.stdout
+
+
+def off_without_a_store_is_quiet(folder: Path) -> bool:
+    return quiet(run(folder, loop="false")) and not (folder / "data" / "feedback").exists()
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("corrupt state saves the extraction time", corrupt_state_saves_the_extraction_time),
     ("bad timestamp recovers", bad_timestamp_recovers),
@@ -157,6 +209,13 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("unreadable state is quiet", unreadable_state_is_quiet),
     ("corrupt times recover", corrupt_times_recover),
     ("no data directory is quiet", no_data_directory_is_quiet),
+    ("unset option stores nothing", unset_option_stores_nothing),
+    ("mixed case option reminds", mixed_case_option_reminds),
+    ("empty store is quiet", empty_store_is_quiet),
+    ("empty records file is quiet", empty_records_file_is_quiet),
+    ("off with a store notices once", off_with_a_store_notices_once),
+    ("off again notices again", off_again_notices_again),
+    ("off without a store is quiet", off_without_a_store_is_quiet),
 ]
 
 

@@ -142,7 +142,7 @@ def run(path: str, content: str, tool: str = "Write") -> str:
     return json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
 
-# (name, path, content, expected, names the report must carry, names it must not carry)
+# (name, path, content, expected, names the report must carry, names it must not carry, tool)
 CASES = [
     ("dirty python docstring", "a.py", DIRTY_PY, "report", []),
     (
@@ -193,6 +193,8 @@ CASES = [
     ("dirty typescript", "a.ts", DIRTY_TS, "report", []),
     ("code with no prose", "a.ts", CODE_NO_PROSE, "quiet", []),
     ("dirty markdown", "a.md", DIRTY_MD, "report", []),
+    ("dirty markdown edit", "a.md", DIRTY_MD, "report", [], [], "Edit"),
+    ("clean python edit", "a.py", CLEAN_PY, "quiet", [], [], "Edit"),
     ("unhandled suffix", "a.json", DIRTY_MD, "quiet", []),
     ("agent instruction file", "CLAUDE.md", DIRTY_MD, "quiet", []),
     ("nested agent instruction file", "projects/x/AGENTS.md", DIRTY_MD, "quiet", []),
@@ -203,7 +205,8 @@ def main() -> None:
     failures = 0
     for name, path, content, expected, wanted, *rest in CASES:
         forbidden = rest[0] if rest else []
-        got = run(path, content)
+        tool = rest[1] if len(rest) > 1 else "Write"
+        got = run(path, content, tool)
         kind = "quiet" if got == "quiet" else "report"
         missing = [w for w in wanted if w not in got]
         present = [f for f in forbidden if f in got]

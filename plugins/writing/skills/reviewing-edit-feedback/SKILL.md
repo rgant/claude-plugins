@@ -33,6 +33,11 @@ uv run --no-project --quiet --python ">=3.14" "${CLAUDE_SKILL_DIR}/extract_feedb
 
 ## Steps
 
+The store holds the user's messages to coworkers and client text. So the review runs only when the
+`feedback_loop` option of the writing plugin is on. For this user, the option is
+`${user_config.feedback_loop}`. If that value is not `true`, run no step. Tell the user in one line
+to turn on "Learn from your edits" for the `writing` plugin in `/config`.
+
 Run each step as its own command, in order. While a record is pending, `done` refuses to run.
 
 1. Run `extract --fetch`. It adds the new pairs and fetches the finals of merged PRs and of

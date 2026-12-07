@@ -1,7 +1,7 @@
 ---
 name: commit-message
 description: >-
-  Draft a git commit message from the staged diff, conforming to the "Writing for people" standards of
+  Drafts a git commit message from the staged diff, conforming to the "Writing for people" standards of
   the writing plugin. Use whenever the user asks for a commit message, a commit body, a subject line, "write
   up the commit", "message for the staged changes", or asks you to follow their standards / instructions for
   a commit. Use it again when revising one they rejected. Never draft a commit message the user did not ask

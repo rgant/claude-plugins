@@ -18,6 +18,7 @@ Run: uv run --no-project --python ">=3.14" tests/test_no_private_paths.py
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -73,8 +74,44 @@ def hits(repo: Path, names: re.Pattern[str] | None) -> list[str]:
     return found
 
 
+def detection_failures() -> list[str]:
+    """Run `hits` on a temporary repo, so a regex that stops matching cannot pass with a clean repo.
+
+    The repo holds a private path and a private name in places that the check reads, and the same
+    text in places that it skips. Return one message for each wrong result.
+    """
+    failures: list[str] = []
+    with tempfile.TemporaryDirectory() as folder:
+        repo = Path(folder)
+        subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
+        files = {
+            "plugins/p/leak.py": "ok = 1\npath = '/Users/x/file'\n",
+            "plugins/p/home.md": "see ~/.claude/skills/x\n",
+            "plugins/p/README.md": "/Users/x/file\n",
+            "plugins/p/clean.py": "path = '/home/x/file'\n",
+            "tests/other.py": "/Users/x/file and the word secretname\n",
+        }
+        for name, text in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text(text, encoding="utf-8")
+        found = hits(repo, None)
+        wanted = ["plugins/p/home.md:1: see ~/.claude/skills/x", "plugins/p/leak.py:2: path = '/Users/x/file'"]
+        if sorted(found) != wanted:
+            failures.append(f"path check found {found}, wanted {wanted}")
+        named = hits(repo, re.compile("secretname"))
+        if len(named) != len(wanted) + 1 or not any(hit.startswith("tests/other.py:1:") for hit in named):
+            failures.append(f"name check found {named}, wanted the two path hits and tests/other.py:1")
+    return failures
+
+
 def main() -> None:
     names = load_names(NAMES_FILE)
+    broken = detection_failures()
+    for failure in broken:
+        print(failure)
+    if broken:
+        print("FAIL: the check does not find a planted private path or name")
+        sys.exit(1)
     if names is None:
         print(f"note: no {NAMES_FILE.name}, so the private name check has no names")
     found = hits(REPO, names)

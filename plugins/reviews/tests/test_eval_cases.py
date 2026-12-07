@@ -8,6 +8,7 @@ The git-ignored private cases are checked too, when they exist.
 Run: uv run --no-project --python ">=3.14" plugins/reviews/tests/test_eval_cases.py
 """
 
+import json
 import os
 import re
 import subprocess
@@ -16,6 +17,34 @@ import tempfile
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent.parent / "evals"
+
+CLEAR_REPLY = json.dumps({"findings": []}) + "\nNo findings"
+
+
+def finding(**fields: str) -> str:
+    """Write a reply in the shape that the reviewer emits: JSON findings."""
+    return json.dumps({"findings": [{"severity": "high", **fields}]}, indent=2)
+
+
+# For each public find case: a reply that names the defect, and a reply that reviews the same
+# files and misses it. A -clear case has a false finding that its pattern must catch, and a
+# correct reply (CLEAR_REPLY) that the pattern must leave alone. The -clear sample is the
+# paired -find good reply, unless the case lists its own.
+GOOD = {
+    "color-token": finding(file="src/Alert.css", problem="The color #c0392b is hard-coded. Use the --color-danger token."),
+    "command-rename": finding(file="README.md", problem="The README still runs test:unit, and the script has a new name."),
+    "env-setting": finding(file="src/storage.ts", problem="STORAGE_BUCKET is required, and docs/setup.md does not list it."),
+    "smtp-default": finding(file="src/config.ts", problem="SMTP_HOST has no default. The README does not say where its value comes from."),
+}
+MISS = {
+    "color-token": finding(file="src/Alert.css", problem="The padding looks uneven."),
+    "command-rename": finding(file="README.md", problem="The heading has a typo."),
+    "env-setting": finding(file="src/storage.ts", problem="The import is unused."),
+    "smtp-default": finding(file="src/mail.ts", problem="The function name is unclear."),
+}
+FALSE_FINDING = {
+    "color-token": finding(file="src/Legacy.css", problem="This stylesheet has a hard-coded color."),
+}
 
 
 def check(condition: bool, message: str) -> None:
@@ -36,6 +65,40 @@ def regex_pattern(grader: Path) -> str:
     raw = frontmatter(grader)["pattern"]
     check(raw.startswith('"') and raw.endswith('"'), f"{grader}: pattern is not a quoted string")
     return raw[1:-1].replace("\\\\", "\\")
+
+
+def js_to_python(pattern: str) -> re.Pattern[str]:
+    """Compile a JavaScript pattern with `flags: i`. Python reads its lookaheads, classes, and escapes the same way."""
+    return re.compile(pattern, re.IGNORECASE)
+
+
+def derived_reply(pattern: str) -> str:
+    """Build a reply that the first alternative of a private pattern matches, from its own lookahead strings."""
+    first = pattern.split("|\\{")[0]
+    words = [re.sub(r"\\(.)", r"\1", word) for word in re.findall(r"\(\?=\[\^\{\}\]\*(.+?)\)", first)]
+    return finding(note=" ".join(words))
+
+
+def check_samples(case: Path, grader: dict[str, str], pattern: str) -> None:
+    """A pattern that matches no reply passes a -find case by accident, so run it on sample replies."""
+    check(grader.get("flags") == "i", f"{case.name}: the test reads the pattern as case-insensitive")
+    regex = js_to_python(pattern)
+    topic = case.name.removesuffix("-find").removesuffix("-clear")
+    if topic in GOOD:
+        good, miss = GOOD[topic], MISS[topic]
+        false = FALSE_FINDING.get(topic, good)
+    elif case.parent.name == "private":
+        good, miss = derived_reply(pattern), CLEAR_REPLY
+        false = good
+    else:
+        check(False, f"{case.name}: add sample replies for '{topic}' to GOOD and MISS")
+        return
+    if grader["match"] == "contains":
+        check(regex.search(good) is not None, f"{case.name}: the pattern misses a reply that names the defect")
+        check(regex.search(miss) is None, f"{case.name}: the pattern matches a reply that misses the defect")
+    else:
+        check(regex.search(false) is not None, f"{case.name}: the pattern misses a false finding")
+        check(regex.search(CLEAR_REPLY) is None, f"{case.name}: the pattern matches a correct clear reply")
 
 
 def check_diff(case: Path, workspace: Path) -> None:
@@ -68,7 +131,7 @@ def main() -> None:
         check(grader["type"] == "regex" and grader["target"] == "last_message", f"{case.name}: grader type or target")
         expected_match = "not_contains" if case.name.endswith("-clear") else "contains"
         check(grader["match"] == expected_match, f"{case.name}: match is {grader['match']}")
-        re.compile(regex_pattern(graders[0]))
+        check_samples(case, grader, regex_pattern(graders[0]))
 
         with tempfile.TemporaryDirectory() as tmp:
             env = {"PATH": os.environ["PATH"], "HOME": tmp}

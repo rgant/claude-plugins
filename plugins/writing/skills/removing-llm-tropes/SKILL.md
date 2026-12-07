@@ -40,6 +40,12 @@ Apply this skill to text for a reader outside the session. The user's own
 instructions and `${CLAUDE_PLUGIN_ROOT}/standards.md` control replies to the
 user in the session, and code comments and docstrings.
 
+## Feedback loop
+
+The conflict log and the hit log below are for a user who turned on the
+`feedback_loop` option of the writing plugin. For this user, the option is
+`${user_config.feedback_loop}`. The loop is on only when that value is `true`.
+
 ## Conflicts
 
 If a rule in this skill conflicts with the user's own instructions or with
@@ -48,10 +54,15 @@ Then do these steps:
 
 1. Tell the user in the session, in one line. Name both rules and the rule that
    you obeyed.
-2. Add one line to `${CLAUDE_PLUGIN_DATA}/removing-llm-tropes/CONFLICTS.md`.
+2. If the feedback loop is off, skip steps 3 and 4. Instead, give the user the
+   link <https://github.com/rgant/claude-plugins/issues/new?template=feedback.yml>
+   to report the conflict to the plugin author, and offer to draft the report.
+   Give the link once in each session. Do not open the issue. Then continue
+   with the text.
+3. Add one line to `${CLAUDE_PLUGIN_DATA}/removing-llm-tropes/CONFLICTS.md`.
    Create the file if it is absent. Give the date, the skill rule, the rule that
    you obeyed, and the type of text.
-3. If that `CONFLICTS.md` already has a line for the same skill rule, ask the
+4. If that `CONFLICTS.md` already has a line for the same skill rule, ask the
    user for an edit to this skill.
 
 Never put a conflict note in the text for the reader.
@@ -104,6 +115,8 @@ the final response.
 The log shows which rules find tropes, and which rules never fire. A rule with
 no hits is a candidate for removal. It is not proof, because the explanation guide can
 stop a trope before the audit sees it.
+
+If the feedback loop is off, skip the hit log.
 
 1. After each use, add one line to
    `${CLAUDE_PLUGIN_DATA}/removing-llm-tropes/HITS.tsv`. If the file is absent,

@@ -115,8 +115,15 @@ within 120 seconds.
 If a case scores below `--threshold` in the with-arm, the command exits 1. The
 default threshold is 1.0. The difference between the arms never changes the exit code
 ([command options](https://code.claude.com/docs/en/plugin-evals.md#command-options)).
-So after a full run, exit 1 means that a case missed with the plugin. It does
-not mean that the run failed.
+Exit 1 has other causes too, for example:
+
+- A case file does not load.
+- A run ends on an API error.
+- An option is not valid.
+
+A line on stderr names the cause
+([the run exits 1 but the results look fine](https://code.claude.com/docs/en/plugin-evals.md#the-run-exits-1-but-the-results-look-fine)).
+After exit 1, read stderr before you conclude that a case missed.
 
 ### Read the replies
 

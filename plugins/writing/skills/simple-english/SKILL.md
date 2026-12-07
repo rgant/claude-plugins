@@ -2,21 +2,20 @@
 name: simple-english
 version: 1.0.0
 description: |
-  Write or rewrite procedural technical text with the rules of ASD-STE100
-  Simplified Technical English so it is clear, unambiguous, and free of AI
+  Writes or rewrites procedural technical text with the rules of ASD-STE100
+  Simplified Technical English, so it is clear, unambiguous, and free of AI
   slop. A procedure is an instruction, a step, a warning, or a safety note. Use
-  for runbooks, setup and install steps, procedures, error messages, the steps
-  in release notes, agent instructions, and the steps inside a README, a plan, a design
-  document, an issue, or a code comment. An explanation (a design rationale,
-  descriptive README text, a docstring, a commit body, a PR description, an
-  issue body) follows guides/explanations.md of the writing plugin instead. For
-  a commit message, a PR title, or a PR description, use the
-  `writing:commit-message` skill. Also use when the user says "STE",
-  "Simplified Technical English", "ASD-STE100", "de-slop", "make this
-  readable", "write for non-native readers", or asks for docs that translate
-  well. Enforces the standard's 53 rules: a 20-word sentence limit for an
-  instruction, one word one meaning, simple tenses, active voice, condition
-  before command.
+  for runbooks, setup and install steps, error messages, the steps in release
+  notes, agent instructions, and the steps inside a README, a plan, a design
+  document, an issue, or a code comment. An explanation (a design rationale, a
+  docstring, a commit body, a PR description, an issue body) follows
+  guides/explanations.md of the writing plugin instead. For a commit message, a
+  PR title, or a PR description, use the `writing:commit-message` skill. Also
+  use when the user says "STE", "Simplified Technical English", "ASD-STE100",
+  "de-slop", "make this readable", "write for non-native readers", or asks for
+  docs that translate well. Enforces the rules of the standard: a 20-word
+  sentence limit for an instruction, one word one meaning, simple tenses,
+  active voice, condition before command.
 license: MIT
 compatibility: claude-code cursor codex gemini-cli opencode
 metadata:

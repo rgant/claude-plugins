@@ -76,6 +76,19 @@ reach the context.
 closest to a positive explanation standard. It has no examples, and it does not
 fit the hooks or the prose gate.
 
+**The feedback loop is off by default.** The store holds messages to coworkers,
+client text, and the user's own requests, so a user who installs the plugin for
+one skill must not start a store without a choice. The `feedback_loop` option in
+`plugin.json` turns the loop on. A hook reads the option from the environment
+variable `CLAUDE_PLUGIN_OPTION_FEEDBACK_LOOP`, through
+[lib/feedback_loop.py](lib/feedback_loop.py). A skill reads it through
+`${user_config.feedback_loop}`, which Claude Code fills with the default when
+the user never set the option
+([reference a saved value](https://code.claude.com/docs/en/plugins-reference.md#reference-a-saved-value)).
+If a user turns the loop off while a store holds records, the `SessionStart`
+hook says so once, because the transcripts expire and new drafts do not reach
+the store.
+
 **The feedback loop learns from edits, not from the user's own messages.** The
 `writing:reviewing-edit-feedback` skill compares each draft that Claude wrote
 with the text that the user sent. The user's own quick messages can carry
@@ -113,11 +126,15 @@ small, and a correction often reaches a second record only in a later week.
 The `writing:reviewing-edit-feedback` skill turns the user's edits to Claude's
 drafts into proposed rule changes.
 
-1. When Claude drafts a Slack or Teams message, paste the version you send back
+1. Turn on "Learn from your edits" for the `writing` plugin in `/config`. If
+   `/config` shows no such row, run `/reload-plugins` first. The extraction
+   starts at the next session start. The first extraction also reads each
+   transcript that Claude Code still keeps.
+2. When Claude drafts a Slack or Teams message, paste the version you send back
    into the session after `SENT>`.
-2. When the session-start reminder says a review is due, run
+3. When the session-start reminder says a review is due, run
    `/writing:reviewing-edit-feedback`.
-3. Approve or decline each proposal that the review shows.
+4. Approve or decline each proposal that the review shows.
 
 The store is `${CLAUDE_PLUGIN_DATA}/feedback`. It holds messages to coworkers
 and text from client repositories, so it never enters a repository.

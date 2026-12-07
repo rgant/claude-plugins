@@ -25,7 +25,7 @@ A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing` plugin runs its Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. uv finds an installed Python 3.14 or later, or downloads one. The `statusline` plugin needs `jq`.
+The `writing` plugin runs its Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a timeout of 5 or 10 seconds, and a download can take longer. The `statusline` plugin needs `jq`.
 
 The `reviews` plugin needs `jq` and the agy (Antigravity) CLI, signed in to a
 Google account. A review sends the files under review to Google.
@@ -46,6 +46,17 @@ To work on the plugins, add a local clone as the marketplace:
 marketplace reads the files live from the clone. An edit takes effect at the
 next session start, or after `/reload-plugins` in a session
 ([plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces.md)).
+
+## Feedback
+
+To report a problem or to suggest a change, open an issue with the
+[feedback form](https://github.com/rgant/claude-plugins/issues/new?template=feedback.yml).
+The repository is public, so remove client names and private text from each
+example.
+
+The `writing` plugin can also learn from your own edits to Claude's drafts. That
+feedback loop is off by default. [Learning from edits](plugins/writing/README.md#learning-from-edits)
+tells you how to turn it on.
 
 ## Rob's CLAUDE.md
 

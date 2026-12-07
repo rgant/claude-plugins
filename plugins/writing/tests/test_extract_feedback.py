@@ -51,8 +51,8 @@ class Session:
         self.lines.append({**self._base("assistant"), "message": {"role": "assistant", "content": content}})
         return self
 
-    def tool(self, name: str, tool_input: dict[str, object], result: str, *, error: bool = False) -> Session:
-        """Add a tool call and its result, linked by the call ID."""
+    def tool(self, name: str, tool_input: dict[str, object], result: str | list[dict[str, str]], *, error: bool = False) -> Session:
+        """Add a tool call and its result, linked by the call ID. A real result holds a string or a list of text blocks."""
         call_id = f"call{len(self.lines)}"
         call = {"type": "tool_use", "id": call_id, "name": name, "input": tool_input}
         self.lines.append({**self._base("assistant"), "message": {"role": "assistant", "content": [call]}})
@@ -62,7 +62,7 @@ class Session:
         self.lines.append({**self._base("user"), "message": {"role": "user", "content": [block]}})
         return self
 
-    def bash(self, command: str, result: str, *, error: bool = False) -> Session:
+    def bash(self, command: str, result: str | list[dict[str, str]], *, error: bool = False) -> Session:
         return self.tool("Bash", {"command": command, "description": "x"}, result, error=error)
 
     def raw(self, line: str) -> Session:
@@ -316,6 +316,21 @@ def denied_call_skipped(folder: Path) -> bool:
     Session(folder).bash(pr_create("Body."), "STE check denied the body.", error=True).write()
     run(folder, "extract")
     return records(folder) == []
+
+
+def failed_call_with_a_url_skipped(folder: Path) -> bool:
+    """A failed call can still print the PR URL, so only `is_error` marks it as failed."""
+    Session(folder).bash(pr_create("Body."), f"{PR_URL}\nwarning: the label was not found\n", error=True).write()
+    run(folder, "extract")
+    return records(folder) == []
+
+
+def list_result_pair(folder: Path) -> bool:
+    """Claude Code can store a tool result as a list of text blocks, not a string."""
+    Session(folder).bash(pr_create("The parser reads the manifest first."), [{"type": "text", "text": f"{PR_URL}\n"}]).write()
+    run(folder, "extract")
+    found = records(folder)
+    return len(found) == 1 and found[0].target == PR_URL
 
 
 def comment_skipped(folder: Path) -> bool:
@@ -650,6 +665,8 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("body file through a shell variable", body_file_through_a_shell_variable),
     ("label edit is not a draft", label_edit_is_not_a_draft),
     ("denied call skipped", denied_call_skipped),
+    ("failed call with a URL skipped", failed_call_with_a_url_skipped),
+    ("list result pair", list_result_pair),
     ("comment skipped", comment_skipped),
     ("first draft wins", first_draft_wins),
     ("ticket create pair", ticket_create_pair),

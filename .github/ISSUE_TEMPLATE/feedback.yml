@@ -1,0 +1,45 @@
+name: Plugin feedback
+description: Report a problem or a suggestion for a plugin, a skill, or a hook.
+title: "[feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Remove client names, people, internal URLs, and private text before you paste an example.
+  - type: dropdown
+    id: plugin
+    attributes:
+      label: Plugin
+      options:
+        - writing
+        - reviews
+        - statusline
+        - debugging
+        - delegation
+    validations:
+      required: true
+  - type: input
+    id: part
+    attributes:
+      label: Skill, hook, or guide
+      description: For example `writing:removing-llm-tropes`, or the hook message that you got.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Paste the text that Claude wrote, or the message from the hook.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The text that you sent instead, or the result that you wanted.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`.

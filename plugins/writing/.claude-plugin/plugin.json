@@ -3,5 +3,13 @@
   "description": "Writing standards in ASD-STE100 Simplified Technical English, with skills that apply them and hooks that check prose as Claude writes it.",
   "author": {
     "name": "J Rob Gant"
+  },
+  "userConfig": {
+    "feedback_loop": {
+      "type": "boolean",
+      "title": "Learn from your edits",
+      "description": "Save each Slack or Teams draft, PR description, and ticket description that Claude writes for you, the version that you send, and your requests between them, from every project. The first run also reads the sessions that Claude Code still keeps, about 30 days back. The store stays in this plugin's data folder on your machine, and a weekly reminder asks you to review it. Off by default.",
+      "default": false
+    }
   }
 }

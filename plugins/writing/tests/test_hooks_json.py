@@ -32,27 +32,50 @@ CASES = {
 }
 
 
+def option_mismatch(root: Path) -> int:
+    """Compare the `feedback_loop` option in `plugin.json` with the variable that the hooks read.
+
+    Claude Code names the variable `CLAUDE_PLUGIN_OPTION_` plus the option key in upper case. If the
+    key and `OPTION` in `lib/feedback_loop.py` drift apart, the hooks read an absent variable, and
+    the loop stays off for every user. The loop stores private text, so the default must stay off.
+    """
+    sys.path.insert(0, str(root / "lib"))
+    from feedback_loop import OPTION
+
+    options = json.loads((root / ".claude-plugin" / "plugin.json").read_text())["userConfig"]
+    variables = {f"CLAUDE_PLUGIN_OPTION_{key.upper()}": spec for key, spec in options.items()}
+    spec = variables.get(OPTION)
+    ok = spec is not None and spec.get("type") == "boolean" and spec.get("default") is False
+    print(f"{'ok ' if ok else 'FAIL'} plugin.json declares {OPTION} as a boolean that is off by default")
+    return 0 if ok else 1
+
+
 def main() -> None:
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "plugin root"
         shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns("__pycache__", "tests"))
         hooks = json.loads((root / "hooks" / "hooks.json").read_text())["hooks"]
-        matchers = [group.get("matcher") for group in hooks.get("SessionStart", [])]
-        if matchers != ["startup|resume"]:
+        untested = sorted(set(hooks) - set(CASES))
+        if untested:
             failures += 1
-            print(f"FAIL SessionStart matcher  got={matchers}")
+            print(f"FAIL hooks.json events with no case: {untested}")
+        failures += option_mismatch(root)
         # A recent extraction time stops the SessionStart hook from starting a detached extraction,
         # which could still write to the temporary directory when the test removes it.
         store = Path(tmp) / "data" / "feedback"
         store.mkdir(parents=True)
         stamp = datetime.now(UTC).isoformat(timespec="seconds")
         (store / "reminder.json").write_text(json.dumps({"last_extract": stamp}), encoding="utf-8")
+        # An empty store gets no reminder, so the store holds one record.
+        (store / "records.jsonl").write_text('{"id": "r1"}\n', encoding="utf-8")
         env = dict(
             os.environ,
             CLAUDE_PLUGIN_ROOT=str(root),
             CLAUDE_PLUGIN_DATA=str(Path(tmp) / "data"),
             CLAUDE_CONFIG_DIR=str(Path(tmp) / "config"),
+            # The SessionStart hook speaks only when the user turns the feedback loop on.
+            CLAUDE_PLUGIN_OPTION_FEEDBACK_LOOP="true",
         )
         for event, (payload, wanted) in CASES.items():
             for group in hooks[event]:

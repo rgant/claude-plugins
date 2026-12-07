@@ -4,8 +4,11 @@
 Run: uv run --no-project --python ">=3.14" tests/test_audit_reminder.py
 """
 
+import contextlib
 import importlib.util
+import io
 import json
+import os
 import sys
 import tempfile
 from collections.abc import Callable
@@ -69,6 +72,37 @@ def long_last_line_after_a_short_line_is_read_whole(folder: Path) -> bool:
     return size % audit_reminder.CHUNK_BYTES != 0 and size > audit_reminder.CHUNK_BYTES and not audit_reminder.due(totals, NOW)
 
 
+def naive_run_time_is_due(folder: Path) -> bool:
+    return audit_reminder.due(totals_with_run(folder, (NOW - timedelta(days=1)).replace(tzinfo=None).isoformat()), NOW)
+
+
+def run_main(totals: Path) -> str:
+    """Run the hook with *totals* as the totals file. Return what it printed, and restore the variable."""
+    earlier = os.environ.get("SESSION_AUDIT_TOTALS")
+    os.environ["SESSION_AUDIT_TOTALS"] = str(totals)
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.ExitStack() as stack:
+            stack.callback(setattr, sys, "argv", sys.argv)
+            sys.argv = [str(SCRIPT)]
+            code = audit_reminder.main()
+    finally:
+        if earlier is None:
+            del os.environ["SESSION_AUDIT_TOTALS"]
+        else:
+            os.environ["SESSION_AUDIT_TOTALS"] = earlier
+    return out.getvalue() if code == 0 else f"exit code {code}"
+
+
+def main_prints_the_reminder_for_a_due_file(folder: Path) -> bool:
+    out = run_main(totals_with_run(folder, (datetime.now(UTC) - timedelta(days=30)).isoformat()))
+    return out.startswith("A session audit is due.") and str(audit_reminder.AUDIT) in out
+
+
+def main_prints_nothing_for_a_fresh_file(folder: Path) -> bool:
+    return run_main(totals_with_run(folder, datetime.now(UTC).isoformat())) == ""
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a long last line after a short line is read whole", long_last_line_after_a_short_line_is_read_whole),
     ("a missing totals file is due", missing_file_is_due),
@@ -77,6 +111,9 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a last run whose time does not parse is due", unparsed_time_is_due),
     ("a last line cut short is due", cut_short_last_line_is_due),
     ("a last line longer than one read is read whole", long_last_line_is_read_whole),
+    ("a last run with no time zone is due", naive_run_time_is_due),
+    ("main prints the reminder when the file named by SESSION_AUDIT_TOTALS is due", main_prints_the_reminder_for_a_due_file),
+    ("main prints nothing when the file named by SESSION_AUDIT_TOTALS is fresh", main_prints_nothing_for_a_fresh_file),
 ]
 
 

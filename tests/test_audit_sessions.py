@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -334,6 +335,78 @@ def empty_projects_records_nothing(folder: Path) -> bool:
     return run_main(folder, totals) == 1 and not totals.exists()
 
 
+def multi_edit_counts_added_lines_of_each_edit(_folder: Path) -> bool:
+    edits = [
+        {"old_string": "a\n", "new_string": "a\nvi.mock('x')\n"},
+        "not an edit",
+        {"old_string": "", "new_string": "noqa\n"},
+    ]
+    line = tool_use("MultiEdit", {"file_path": "src/a.test.tsx", "edits": edits})
+    counts = tests_counts([line])
+    return counts.get("vi.mock") == 1 and counts.get("noqa") == 1 and counts.get("edited") == 1 and counts.get("flagged") == 2
+
+
+def sessions_flag_lists_test_edits_with_a_pattern(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    risky = tool_use("Write", {"file_path": "tests/test_x.py", "content": "x = cast(int, y)\n"})
+    (project / "risky.jsonl").write_text(risky + "\n", encoding="utf-8")
+    plain = tool_use("Write", {"file_path": "tests/test_x.py", "content": "x = 1\n"})
+    (project / "plain.jsonl").write_text(plain + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line)]
+    return code == 0 and listed == ["tests risky"]
+
+
+def main_says_which_fork_has_no_spawn_call(folder: Path) -> bool:
+    write_fork(folder, "toolu_missing")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl")
+    message = "Fork session/agent-fork has no spawn call, so its copied history counts twice."
+    return code == 0 and message in out.getvalue().splitlines()
+
+
+def main_says_which_transcript_it_could_not_read(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    (project / "broken.jsonl").mkdir(parents=True)
+    line = tool_use("Write", {"file_path": "test_a.py", "content": "noqa\n"})
+    (project / "session.jsonl").write_text(line + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl")
+    message = "Could not read the transcript of session broken."
+    return code == 0 and message in out.getvalue().splitlines()
+
+
+def monthly_counts_only_sessions_above_zero(_folder: Path) -> bool:
+    zero = audit_sessions.SessionResult(started="2026-11-01", skipped=0, counts={"tests": Counter({"noqa": 0})})
+    some = audit_sessions.SessionResult(started="2026-11-02", skipped=0, counts={"tests": Counter({"noqa": 2})})
+    total = audit_sessions.monthly([zero, some])["2026-11"].checks["tests"]["noqa"]
+    return (total.sessions, total.count) == (1, 2)
+
+
+def session_month_comes_from_the_first_timestamp(_folder: Path) -> bool:
+    lines = [
+        json.dumps({"type": "mode", "timestamp": "2026-10-31T23:00:00Z"}),
+        json.dumps({"type": "mode", "timestamp": "2026-11-01T01:00:00Z"}),
+    ]
+    return audit_sessions.audit_session(lines, audit_sessions.CHECKS).month == "2026-10"
+
+
+def json_line_that_is_not_an_object_is_skipped(_folder: Path) -> bool:
+    lines = ["[]", "3", '"text"', "null", tool_use("Write", {"file_path": "conftest.py", "content": "noqa\n"})]
+    result = audit_sessions.audit_session(lines, audit_sessions.CHECKS)
+    return result.skipped == 4 and result.counts["tests"].get("noqa") == 1
+
+
+def debugging_skill_name_must_end_with_the_skill(_folder: Path) -> bool:
+    lines = [tool_use("Skill", {"skill": "superpowers:systematic-debugging-notes"}), tool_use("Skill", {"skill": "systematic-debugging"})]
+    return debugging_counts(lines).get("debug_skill") == 1
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a Write to a test file counts the pattern", write_to_test_file_counts_the_pattern),
     ("an Edit counts only the added lines", edit_counts_only_added_lines),
@@ -359,6 +432,14 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a fork transcript with no spawn call counts every event and is listed", fork_with_no_spawn_call_counts_every_event_and_is_listed),
     ("a subagent that is not a fork keeps every event", subagent_that_is_not_a_fork_keeps_every_event),
     ("a broken meta file keeps every event", broken_meta_file_keeps_every_event),
+    ("a MultiEdit counts the added lines of each edit", multi_edit_counts_added_lines_of_each_edit),
+    ("--sessions lists a session with a test-file pattern", sessions_flag_lists_test_edits_with_a_pattern),
+    ("main names a fork that has no spawn call", main_says_which_fork_has_no_spawn_call),
+    ("main names a transcript that it could not read", main_says_which_transcript_it_could_not_read),
+    ("a month counts only the sessions with a count above 0", monthly_counts_only_sessions_above_zero),
+    ("a session month comes from its first timestamp", session_month_comes_from_the_first_timestamp),
+    ("a JSON line that is not an object is skipped", json_line_that_is_not_an_object_is_skipped),
+    ("a skill name that only contains systematic-debugging does not count", debugging_skill_name_must_end_with_the_skill),
     ("the report of a check with no keys has only Month, Sessions and Skipped", report_of_keyless_check_has_only_month_sessions_skipped),
 ]
 
