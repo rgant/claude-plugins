@@ -7,12 +7,18 @@ when it gives work to a fresh subagent. The ideas come from the sources below.
 
 ## Use it
 
-Install it with `/plugin install delegation --marketplace rgant/claude-plugins`,
-on Claude Code 2.1.275 or later.
+Install it with `/plugin install delegation --marketplace rgant/claude-plugins`.
+The hooks were tested on Claude Code 2.1.339.
 
-An install alone loads nothing, because a plugin cannot load a `CLAUDE.md`.
-Import the core from a `CLAUDE.md` with an `@` line. The shared
-[claude-md/CLAUDE.md](../../claude-md/CLAUDE.md) of this repo does that.
+The install is the whole setup. A `SessionStart` hook adds the core to the
+context of each new session, with the path of the file above it. A
+`SubagentStart` hook adds it to each subagent, because a subagent can start
+its own subagents. A fork inherits the core, and `Explore` only searches, so
+the hook skips both. Do not also import
+the core from a `CLAUDE.md`, because then each session loads it twice. A hook,
+not an import, loads the core, so `claude plugin eval` can compare a session
+with the core against a session without it. An eval run loads no `CLAUDE.md`
+([how runs are isolated](https://code.claude.com/docs/en/plugin-evals.md#how-runs-are-isolated)).
 
 ## Decisions
 

@@ -1,11 +1,15 @@
 # Shared CLAUDE.md
 
 [CLAUDE.md](CLAUDE.md) holds Rob Gant's shared rules for Claude Code: the
-writing standards, the explanation guide, the plan guide, the tests guide, the
-code review guide, the debugging guide, and the delegation guide. It imports
-them from the [writing](../plugins/writing/),
-[debugging](../plugins/debugging/), and [delegation](../plugins/delegation/)
-plugins, so each rule has one copy.
+writing standards, the explanation guide, the plan guide, the tests guide, and
+the code review guide. It imports them from the
+[writing](../plugins/writing/) plugin, so each rule has one copy.
+
+The [debugging](../plugins/debugging/) and
+[delegation](../plugins/delegation/) plugins load their guides through a
+`SessionStart` hook, so `claude plugin eval` can measure each guide. An eval
+run loads no `CLAUDE.md`. Install those plugins, and do not import their
+guides here, because then each session loads a guide twice.
 
 This file imports a guide that a task needs, instead of a pointer such as "read
 `guides/tests.md`", because Claude often does not follow a pointer. The pointer
@@ -37,3 +41,6 @@ changes with each plugin version, so the import breaks on the next update.
 
 Your own personal rules stay in your `~/.claude/CLAUDE.md`, next to the import
 line.
+
+For the debugging and delegation guides, install the `debugging` and
+`delegation` plugins. This file does not hold those guides.

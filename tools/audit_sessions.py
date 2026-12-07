@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Count, for each month, how Claude's sessions follow the guides that the shared CLAUDE.md loads.
+"""Count, for each month, how Claude's sessions follow the guides of the plugins in this repo.
 
 Rob runs this by hand, and a SessionStart hook runs `audit_reminder.py` to remind him when a run is
 due. The audit reads each transcript under `~/.claude/projects`, one line at a time. A subagent
-transcript counts as its own session, because a subagent loads the same CLAUDE.md and its edits do
-not appear in the parent transcript.
+transcript counts as its own session, because a subagent loads the same guides, and its edits do not
+appear in the parent transcript. A subagent gets the writing guides from the shared CLAUDE.md, and
+the debugging and delegation cores from the `SubagentStart` hooks of those plugins.
 
 Each entry in `CHECKS` counts things in one transcript event, and its `flagged` function names the
 sessions that `--sessions` lists. The `tests` check counts the added lines of a test-file edit that
@@ -12,7 +13,9 @@ hold a pattern which `plugins/writing/guides/tests.md` warns about. A mock of a 
 correct, so a count is a reason to read the session, not a fault. The `debugging` check counts a run
 of `systematic-debugging`, a Read of a debugging guide, a reply with the hypothesis
 table that `plugins/debugging/guides/debugging-core.md` asks for, and a user prompt with a bug word.
-A session with bug words and no table is a reason to read it. The `delegation` check counts each
+A session with bug words in two or more user prompts and no table is a reason to read it. A bug word
+in one prompt is often incidental, as in a review request, while a session with a real miss returns
+to the bug. The `delegation` check counts each
 Agent call as a fork or a fresh subagent. It also counts each fresh call whose brief asks for a plan,
 a design or a choice, because `plugins/delegation/guides/delegation-core.md` gives that work to a
 fork. `JUDGMENT_ASK` says which briefs count. A session with such a call is a reason to read it.
@@ -316,7 +319,7 @@ def reviews_check(event: Event) -> Counter[str]:
 
 CHECKS: dict[str, Check] = {
     "tests": Check(count=tests_check, flagged=lambda counts: counts["flagged"] > 0),
-    "debugging": Check(count=debugging_check, flagged=lambda counts: counts["bug_words"] > 0 and counts["table"] == 0),
+    "debugging": Check(count=debugging_check, flagged=lambda counts: counts["bug_words"] >= 2 and counts["table"] == 0),
     "delegation": Check(count=delegation_check, flagged=lambda counts: counts["fresh_judgment"] + counts["plan_agent"] > 0),
     "prose": Check(count=prose_check, flagged=lambda counts: counts["doc_edit"] > 0 and counts["gate"] == 0),
     "reviews": Check(count=reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),

@@ -225,8 +225,10 @@ def user_prompt_with_bug_word_counts(_folder: Path) -> bool:
 def sessions_flag_lists_bug_words_with_no_table(folder: Path) -> bool:
     project = folder / "projects" / "project"
     project.mkdir(parents=True)
-    (project / "untabled.jsonl").write_text(user_prompt("The job fails") + "\n", encoding="utf-8")
-    tabled = [user_prompt("The job fails"), reply("| Hypothesis | Fact |\n| --- | --- |\n")]
+    untabled = [user_prompt("The job fails"), user_prompt("It still fails")]
+    (project / "untabled.jsonl").write_text("\n".join(untabled) + "\n", encoding="utf-8")
+    (project / "once.jsonl").write_text(user_prompt("Review the error handling") + "\n", encoding="utf-8")
+    tabled = [*untabled, reply("| Hypothesis | Fact |\n| --- | --- |\n")]
     (project / "tabled.jsonl").write_text("\n".join(tabled) + "\n", encoding="utf-8")
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -502,7 +504,7 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a Read of a debugging guide counts, and a write or another file does not", tool_call_that_names_a_guide_counts),
     ("a reply with a Hypothesis table counts, in each common form", reply_with_hypothesis_table_counts),
     ("a user prompt with a bug word counts, and a subagent brief or other user event does not", user_prompt_with_bug_word_counts),
-    ("--sessions lists a session with bug words and no table", sessions_flag_lists_bug_words_with_no_table),
+    ("--sessions lists a session with bug words in two prompts and no table", sessions_flag_lists_bug_words_with_no_table),
     ("an Agent call counts as a fork or a fresh subagent, and another tool does not", agent_calls_count_as_fork_or_fresh),
     ("a fresh judgment call counts, a Plan call counts apart, a fork or reader does not", fresh_call_that_asks_for_judgment_counts),
     ("--sessions lists a session with a fresh judgment call or a Plan agent call", sessions_flag_lists_fresh_judgment_and_plan_agent_calls),

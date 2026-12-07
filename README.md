@@ -17,15 +17,16 @@ Install only the plugins you want. Each plugin works on its own.
   model, context use, and session tokens. Run `/statusline:setup` after you
   install it.
 - [debugging](plugins/debugging/) holds a debugging method that tests each
-  hypothesis against gathered facts. A `CLAUDE.md` must import its core guide.
+  hypothesis against gathered facts. A hook loads its core guide in each
+  session, and a second hook restates the table rule on each prompt.
 - [delegation](plugins/delegation/) holds the rules for when Claude gives work
-  to a fork or to a fresh subagent. A `CLAUDE.md` must import its core guide.
+  to a fork or to a fresh subagent. A hook loads its core guide in each session.
 
 A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing` plugin runs its Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a timeout of 5 or 10 seconds, and a download can take longer. The `statusline` plugin needs `jq`.
+The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a timeout of 5 or 10 seconds, and a download can take longer. The `statusline` plugin needs `jq`.
 
 The `reviews` plugin needs `jq` and the agy (Antigravity) CLI, signed in to a
 Google account. A review sends the files under review to Google.
@@ -66,7 +67,8 @@ A plugin cannot load a `CLAUDE.md`. Rob's shared rules are in
 ## Session audit
 
 [tools/audit_sessions.py](tools/audit_sessions.py) counts, for each month, how
-the sessions follow the guides that the shared `CLAUDE.md` loads. It reads the
+the sessions follow the guides of the `writing`, `debugging`, `delegation`, and
+`reviews` plugins. It reads the
 transcripts in `~/.claude/projects`, and it appends counts, with no transcript
 text, to `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add
 `--sessions` to list each flagged session as the check name and the session ID.
