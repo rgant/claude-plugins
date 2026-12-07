@@ -1,11 +1,11 @@
-"""Find the prose bodies that a `gh` or an `acli` command publishes.
+"""Find the prose bodies that a `gh` command publishes.
 
 `ste-gh-body-hook.py` checks these bodies before a command runs, and the extractor of the
 reviewing-edit-feedback skill reads them from a transcript. A Python module name cannot hold a
 hyphen, so this shared code lives here, not in the hook.
 
-A Jira body travels as Atlassian Document Format. `decode_jira` reads the text nodes out of the ADF
-tree and skips a `codeBlock`, because code is not prose.
+Jira returns a ticket description as Atlassian Document Format. `decode_jira` reads the text nodes
+out of the ADF tree for the extractor, and skips a `codeBlock`, because code is not prose.
 """
 
 import json
@@ -20,24 +20,14 @@ GH_WRITE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
-# acli subcommands that publish prose. A link, an assign, and a transition
-# carry none, so they never reach the linter.
-ACLI_WRITE = re.compile(
-    r"\bacli\s+jira\s+workitem\s+"
-    r"(?:create-bulk|create|edit|comment\s+(?:create|update))\b",
-    re.DOTALL | re.IGNORECASE,
-)
-
-# Commands that post a message between people: a review, a PR or issue comment, a Jira comment.
-# A message can use contractions, and an explanation in it can use the present perfect and
-# `should`. A PR description, an issue body and a Jira description are documents, so they keep
-# the strict form.
+# Commands that post a message between people: a review, or a PR or issue comment. A message can
+# use contractions, and an explanation in it can use the present perfect and `should`. A PR
+# description and an issue body are documents, so they keep the strict form.
 MESSAGE_WRITE = re.compile(
     r"\bgh\s+(?:pr|issue)\s+(?:comment|review)\b"
     r"|\bgh\s+api\b.*?/(?:pulls|issues)/\d+/(?:reviews|comments)\b"
     r"|\bgh\s+api\b.*?/pulls/comments/\d+\b"
-    r"|\bgh\s+api\b.*?/issues/comments/\d+\b"
-    r"|\bacli\s+jira\s+workitem\s+comment\b",
+    r"|\bgh\s+api\b.*?/issues/comments/\d+\b",
     re.DOTALL | re.IGNORECASE,
 )
 
@@ -47,10 +37,10 @@ HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 # so only an odd count continues it.
 LINE_CONTINUATION = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
 STATEMENT_BREAK = re.compile(r";|&&|\|\||\n")
-# The command that eats a heredoc. Only `gh` and `acli` publish prose, so only their heredocs are
-# a body. A `python3 - <<'PY'` that builds the JSON is source code, and linting it reports
-# violations in code that nobody publishes.
-HEREDOC_CONSUMER = re.compile(r"(?<![A-Za-z0-9_-])(?:gh|acli)(?![A-Za-z0-9_-])")
+# The command that eats a heredoc. Only `gh` publishes prose, so only its heredoc is a body. A
+# `python3 - <<'PY'` that builds the JSON is source code, and linting it reports violations in code
+# that nobody publishes.
+HEREDOC_CONSUMER = re.compile(r"(?<![A-Za-z0-9_-])gh(?![A-Za-z0-9_-])")
 # The lookbehind stops `-b` from matching the tail of a value such as `my-b`.
 BODY_FLAG = re.compile(r"(?<![A-Za-z0-9-])(?:--body|--notes|-b)(?:=|\s+)(\"(?:[^\"\\]|\\.)*\"|'[^']*')")
 # A file path can be quoted, so a path that holds a space stays whole.
@@ -60,18 +50,6 @@ BODY_FILE = re.compile(r"--body-file(?:=|\s+)" + FILE_VALUE)
 # `body` of each inline comment. `-` reads standard input, which the hook cannot see.
 INPUT_FILE = re.compile(r"--input(?:=|\s+)" + FILE_VALUE)
 API_FIELD = re.compile(r"(?:-f|-F|--field|--raw-field)(?:=|\s+)body=(\"[^\"]*\"|'[^']*'|\S+)")
-
-# A `-file` suffix keeps these apart, because each pattern demands `=` or a
-# space straight after the flag name. The lookbehind stops a short flag from
-# matching the tail of a longer one.
-ACLI_TEXT = re.compile(
-    r"(?<![A-Za-z0-9-])(?:--summary|--description|--body|-s|-d|-b)(?:=|\s+)"
-    r"(\"(?:[^\"\\]|\\.)*\"|'[^']*'|[^\s\"']+)"
-)
-ACLI_FILE = re.compile(
-    r"(?<![A-Za-z0-9-])"
-    r"(?:--description-file|--body-file|--from-file|--from-json|-F|-f)(?:=|\s+)" + FILE_VALUE
-)
 
 # ADF nodes that hold one block of prose. Every other container recurses.
 ADF_BLOCKS = frozenset({"paragraph", "heading"})
@@ -88,10 +66,10 @@ def unquote(value: str) -> str:
 
 
 def publishes_heredoc(prefix: str) -> bool:
-    """Answer whether the statement that opens this heredoc runs `gh` or `acli`.
+    """Answer whether the statement that opens this heredoc runs `gh`.
 
     The prefix is everything before the `<<`. Only the last statement of it counts, so an earlier
-    `acli` on another line never adopts a heredoc that feeds a different command.
+    `gh` on another line never adopts a heredoc that feeds a different command.
     """
     # A backslash at the end of a line continues the statement, as in `gh pr create \` with
     # `--body "$(cat <<EOF` on the next line.
@@ -184,7 +162,7 @@ def adf_runs(node: object, parts: list[str]) -> None:
 
 
 def decode_jira(raw: str) -> str:
-    """Return prose from an acli value. ADF and a work item definition both parse."""
+    """Return the prose of an ADF value, such as a ticket description. Text that is not JSON passes through."""
     stripped = raw.strip()
     if not stripped.startswith(("{", "[")):
         return raw
@@ -193,19 +171,8 @@ def decode_jira(raw: str) -> str:
     except ValueError:
         return raw
     lines: list[str] = []
-    if isinstance(data, dict):
-        summary = data.get("summary")
-        if isinstance(summary, str):
-            lines.append(summary)
     adf_blocks(data, lines)
     return "\n\n".join(lines)
-
-
-def collect_jira_bodies(command: str) -> list[str]:
-    bodies, remainder = heredoc_bodies(command)
-    bodies += [unquote(m.group(1)) for m in ACLI_TEXT.finditer(remainder)]
-    bodies += [read_body_file(m.group(1)) for m in ACLI_FILE.finditer(remainder)]
-    return [text for text in (decode_jira(b) for b in bodies) if text.strip()]
 
 
 def collect_bodies(command: str) -> list[str]:

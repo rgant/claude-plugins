@@ -1,5 +1,5 @@
 {
-  "description": "STE writing checks: a reminder on each prompt, a lint report after each write, and a gate on gh and acli bodies.",
+  "description": "STE writing checks: a reminder on each prompt, a lint report after each write, and a gate on gh bodies.",
   "hooks": {
     "UserPromptSubmit": [
       {

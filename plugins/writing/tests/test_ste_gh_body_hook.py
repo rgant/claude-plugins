@@ -64,76 +64,17 @@ LONG_ROW = (
 )
 TABLE_ONLY = f"{G} pr comment 1 --body \"$(cat <<'EOF'\n| a | b |\n| --- | --- |\n{LONG_ROW}\nEOF\n)\""
 
-A = "acli"  # same reason as G above
-
-# A codeBlock holds code, not prose. A banned modal inside one must not deny.
-ADF_CLEAN = {
-    "type": "doc",
-    "version": 1,
-    "content": [
-        {
-            "type": "heading",
-            "attrs": {"level": 3},
-            "content": [{"type": "text", "text": "The gap"}],
-        },
-        {
-            "type": "paragraph",
-            "content": [
-                {
-                    "type": "text",
-                    "text": "The worker reads the queue first. That order stops a ",
-                },
-                {"type": "text", "text": "double_write", "marks": [{"type": "code"}]},
-                {"type": "text", "text": "."},
-            ],
-        },
-        {
-            "type": "codeBlock",
-            "attrs": {"language": "python"},
-            "content": [
-                {
-                    "type": "text",
-                    "text": "# this should not be linted, e.g. here\nx = 1",
-                }
-            ],
-        },
-    ],
-}
-ADF_DIRTY = {
-    "type": "doc",
-    "version": 1,
-    "content": [
-        {
-            "type": "paragraph",
-            "content": [
-                {
-                    "type": "text",
-                    "text": "The retry path is robust; it should hold under load.",
-                }
-            ],
-        },
-    ],
-}
-DEFINITION_DIRTY = {
-    "projectKey": "PROJ",
-    "type": "Task",
-    "summary": "We should leverage a robust cache",
-    "description": ADF_CLEAN,
-}
-
-TMP = Path(tempfile.mkdtemp(prefix="ste-acli-"))
+TMP = Path(tempfile.mkdtemp(prefix="ste-gh-input-"))
 
 
-def adf_path(name: str, payload: dict[str, object]) -> Path:
+def json_path(name: str, payload: dict[str, object]) -> Path:
     path = TMP / name
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path
 
 
-CLEAN_FILE = adf_path("clean.json", ADF_CLEAN)
-
 # A `gh api --input` review: the body and each inline comment carry prose. Suggestion code is not.
-REVIEW_CLEAN = adf_path(
+REVIEW_CLEAN = json_path(
     "review-clean.json",
     {
         "event": "COMMENT",
@@ -147,11 +88,11 @@ REVIEW_CLEAN = adf_path(
         ],
     },
 )
-REVIEW_DIRTY_BODY = adf_path(
+REVIEW_DIRTY_BODY = json_path(
     "review-dirty-body.json",
     {"event": "COMMENT", "body": "This may merge.", "comments": []},
 )
-REVIEW_DIRTY_COMMENT = adf_path(
+REVIEW_DIRTY_COMMENT = json_path(
     "review-dirty-comment.json",
     {
         "event": "COMMENT",
@@ -166,7 +107,7 @@ LONG_FENCE = (
     "const document = parse('a.md', '```mermaid\\nflowchart LR\\n```');\n"
     "throw new Error('Mermaid could not start');\n````\n"
 )
-REVIEW_LONG_FENCE = adf_path(
+REVIEW_LONG_FENCE = json_path(
     "review-long-fence.json",
     {
         "event": "COMMENT",
@@ -181,7 +122,7 @@ REVIEW_LONG_FENCE = adf_path(
         ],
     },
 )
-REVIEW_PROSE_AFTER_FENCE = adf_path(
+REVIEW_PROSE_AFTER_FENCE = json_path(
     "review-prose-after-fence.json",
     {
         "event": "COMMENT",
@@ -195,8 +136,6 @@ REVIEW_PROSE_AFTER_FENCE = adf_path(
         ],
     },
 )
-DIRTY_FILE = adf_path("dirty.json", ADF_DIRTY)
-DEFINITION_FILE = adf_path("definition.json", DEFINITION_DIRTY)
 
 # `would` and a long sentence never deny, in an explanation or in a procedure step.
 WOULD_EXPLANATION = (
@@ -284,60 +223,6 @@ CASES = [
     ("comment instruction keeps perfect ban", f'{G} pr comment 5 --body "Install the tool that has been built."', "j13", "DENY"),
     ("pr body procedure past perfect", pr_body("## Test plan\n\n1. Run the suite after you had built the image.\n"), "j10", "DENY"),
     (
-        "acli search",
-        f'{A} jira workitem search --jql "project = PROJ" --json',
-        "k",
-        "pass",
-    ),
-    (
-        "acli transition",
-        f'{A} jira workitem transition --key PROJ-1 --status "In Review" --yes',
-        "l",
-        "pass",
-    ),
-    (
-        "acli summary dirty",
-        f'{A} jira workitem create -p PROJ -t Task -s "We should leverage this"',
-        "m",
-        "DENY",
-    ),
-    (
-        "acli summary clean",
-        f'{A} jira workitem create -p PROJ -t Task -s "Move the stages onto the worker"',
-        "n",
-        "pass",
-    ),
-    (
-        "acli description dirty",
-        f'{A} jira workitem edit --key PROJ-1 -d "The path is robust; it should hold." --yes',
-        "o",
-        "DENY",
-    ),
-    (
-        "acli adf file clean",
-        f'{A} jira workitem create -p PROJ -t Task -s "Read the queue first" --description-file {CLEAN_FILE}',
-        "p",
-        "pass",
-    ),
-    (
-        "acli adf file dirty",
-        f'{A} jira workitem create -p PROJ -t Task -s "Read the queue first" --description-file {DIRTY_FILE}',
-        "q",
-        "DENY",
-    ),
-    (
-        "acli definition dirty",
-        f"{A} jira workitem create --from-json {DEFINITION_FILE}",
-        "r",
-        "DENY",
-    ),
-    (
-        "acli comment dirty",
-        f'{A} jira workitem comment create --key PROJ-1 --body "This should be retried, e.g. twice."',
-        "s",
-        "DENY",
-    ),
-    (
         "review contraction",
         f'{G} pr review 9 --request-changes --body "The grader doesn\'t match a whole name. Fix it first."',
         "u",
@@ -417,12 +302,6 @@ CASES = [
     ("bold lead-in line", PR_BOLD_LEAD_IN, "bh", "pass"),
     ("same body, short step", PR_SHORT_STEP, "bd", "pass"),
     ("explanation should", PR_FIRM_AND_SOFT, "be", "DENY"),
-    (
-        "acli link",
-        f"{A} jira workitem link create --out PROJ-1 --in PROJ-2 --type Blocks --yes",
-        "t",
-        "pass",
-    ),
 ]
 
 

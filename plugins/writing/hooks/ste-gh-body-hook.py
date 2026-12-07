@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""PreToolUse hook. Blocks a `gh` or `acli` command whose body breaks ASD-STE100.
+"""PreToolUse hook. Blocks a `gh` command whose body breaks ASD-STE100.
 
 `ste-lint-hook.py` covers markdown that Write and Edit produce. It cannot see a
-PR body, an issue body, a review body, or a Jira description, because those
-travel through Bash to `gh` and to `acli`. This hook closes that gap.
-
-A Jira body travels as Atlassian Document Format. `lib/bodies.py` reads the text
-nodes out of the ADF tree, so the linter never sees the JSON scaffolding.
+PR body, an issue body, or a review body, because those travel through Bash to
+`gh`. This hook closes that gap.
 
 The hook denies instead of reporting. A posted body is public and costs more to
 correct than a retry. ste_lint.py is a regex pass, so the hook strips tables and
@@ -28,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-from bodies import ACLI_WRITE, GH_WRITE, MESSAGE_WRITE, collect_bodies, collect_jira_bodies, prepare
+from bodies import GH_WRITE, MESSAGE_WRITE, collect_bodies, prepare
 from register import classify, firm_modals
 from ste_lint import (
     CONTRACTION,
@@ -128,9 +125,9 @@ def examples(words: list[str]) -> str:
     return f" ({', '.join(words[:4])})" if words else ""
 
 
-def strike_file(session: str, tool: str) -> Path:
+def strike_file(session: str) -> Path:
     safe = re.sub(r"[^A-Za-z0-9_-]", "_", session)[:64] or "nosession"
-    return STATE_DIR / f"{tool}-{safe}.json"
+    return STATE_DIR / f"gh-{safe}.json"
 
 
 def read_strikes(path: Path) -> int:
@@ -144,7 +141,7 @@ def prune_state(keep_days: int = 7) -> None:
     """Drop strike files from sessions that ended long ago."""
     cutoff = time.time() - keep_days * 86400
     try:
-        for stale in [*STATE_DIR.glob("gh-*.json"), *STATE_DIR.glob("acli-*.json")]:
+        for stale in STATE_DIR.glob("*.json"):
             if stale.stat().st_mtime < cutoff:
                 stale.unlink()
     except OSError:
@@ -160,18 +157,18 @@ def write_strikes(path: Path, count: int) -> None:
         pass
 
 
-def build_reason(hits: Hits, tool: str) -> str:
+def build_reason(hits: Hits) -> str:
     counts = ", ".join(f"{name} {number}{examples(hits.words.get(name, []))}" for name, number in sorted(hits.counts.items()))
     first = hits.first
     quoted = first if len(first) <= QUOTE_LIMIT else first[:QUOTE_LIMIT].rstrip() + "..."
     lines = [
-        f"STE check on the body you passed to {tool}. The command did not run.",
+        "STE check on the body you passed to gh. The command did not run.",
         f"Violations: {counts}.",
         f'First flagged sentence: "{quoted}"',
     ]
     lines.append(
         f"Rewrite the body to the standards in {STANDARDS} and {PEOPLE}. "
-        f"Show the corrected text to the user and get approval before you call {tool} again."
+        "Show the corrected text to the user and get approval before you call gh again."
     )
     return " ".join(lines)
 
@@ -194,12 +191,9 @@ def main() -> None:
     command = tool_input.get("command")
     if not isinstance(command, str):
         return
-    if GH_WRITE.search(command):
-        tool, bodies = "gh", collect_bodies(command)
-    elif ACLI_WRITE.search(command):
-        tool, bodies = "acli", collect_jira_bodies(command)
-    else:
+    if not GH_WRITE.search(command):
         return
+    bodies = collect_bodies(command)
     if not bodies:
         return
     if STATE_DIR is None:
@@ -212,7 +206,7 @@ def main() -> None:
     text = prepare("\n\n".join(bodies))
     hits = blocking_hits(text, message=bool(MESSAGE_WRITE.search(command)))
 
-    path = strike_file(str(event.get("session_id", "")), tool)
+    path = strike_file(str(event.get("session_id", "")))
     if not hits.counts:
         write_strikes(path, 0)
         return
@@ -223,7 +217,7 @@ def main() -> None:
         emit(
             {
                 "additionalContext": (
-                    f"STE check still reports {sum(hits.counts.values())} violations in this {tool} body. "
+                    f"STE check still reports {sum(hits.counts.values())} violations in this gh body. "
                     f"The hook allowed the command after {MAX_STRIKES} denials. Tell the user."
                 ),
             }
@@ -234,7 +228,7 @@ def main() -> None:
     emit(
         {
             "permissionDecision": "deny",
-            "permissionDecisionReason": build_reason(hits, tool),
+            "permissionDecisionReason": build_reason(hits),
         }
     )
 
