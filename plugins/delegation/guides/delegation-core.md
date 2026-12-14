@@ -30,3 +30,5 @@ inherits this conversation. A fresh subagent knows only its brief.
 6. If a source is small, read it yourself. A subagent pays off when the source
    is large, or when you need only a short result from it, because the
    subagent keeps the full source out of each later turn.
+7. A subagent that needs a dependency must name it in its report, and must not
+   loop on install checks.

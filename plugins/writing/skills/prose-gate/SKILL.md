@@ -31,6 +31,10 @@ the default branch. Staged, unstaged, and untracked files are all in scope.
 
 - A plan or a draft has no branch diff yet. Use `--files <path>` or pipe the
   draft to `--stdin`.
+- A branch that stacks on another feature branch shares its merge-base with
+  that parent, so a plain run reports every line the parent wrote too. Add
+  `--base <parent-branch>`. The diff then starts at the merge-base with the
+  parent, the same start that the pull request uses.
 - A review body, a PR comment, or a chat message is a message between people.
   Add `--message`. It allows contractions and the progressive, and in an
   explanation the present perfect and `should`. Docs, comments,

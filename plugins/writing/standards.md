@@ -41,6 +41,12 @@ of work:
   its exact text. Read the lines around the match, because a qualifier often
   sits there. When a subagent reads a source for you, ask for each number and
   quote verbatim. Ask for the words around it too, so the search can find it.
+- Before you build on what an outside tool supports, test it with a minimal
+  file. Until the test runs, write "inferred, not tested".
+- After you change a value that a test asserts, search the repository for the
+  replaced value. Name each suite that ran.
+- If the checks of a step did not run, never offer to mark it done. Run the
+  checks, or name what blocks them.
 
 ## Principles
 
@@ -87,6 +93,13 @@ of work:
   by its path, so its shebang picks the interpreter. In a uv project, run every
   other Python command through `uv run`. A project task runner, such as
   `npx nx`, has priority over both. To parse JSON output, use `jq`.
+- Before you design a fix for an SDK or deploy problem, find the code in the
+  repository that solved it, and read the vendor's docs.
+- Carry a rename or a refactor through code, tests, infrastructure and docs in
+  one pass.
+- To write a `\uXXXX` escape into a file, build the backslash in a script, as
+  `printf 'A\\u2212B'` does. The Write and Edit tools and a quoted Bash heredoc
+  decode the escape first.
 
 ## Writing for people
 

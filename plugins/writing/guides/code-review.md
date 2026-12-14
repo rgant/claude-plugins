@@ -9,3 +9,5 @@
   never from prose per finding.
 - These are senior peers. Give one preferred fix with the facts behind it, never
   an order and never a menu.
+- After you review your own change, fix every confirmed finding in it, minor
+  ones included. Ask only about a finding that needs a decision.

@@ -192,7 +192,7 @@ CASES = [
 ]
 
 
-def run(args: list[str], text: str = "") -> tuple[str, int]:
+def run(args: list[str], text: str = "", cwd: Path | None = None) -> tuple[str, int]:
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home)
         proc = subprocess.run(
@@ -201,8 +201,52 @@ def run(args: list[str], text: str = "") -> tuple[str, int]:
             capture_output=True,
             text=True,
             env=env,
+            cwd=cwd,
         )
     return proc.stdout + proc.stderr, proc.returncode
+
+
+def git(repo: Path, *args: str) -> None:
+    """Run git in the scratch repository with its own identity, so no user config or signing applies."""
+    _ = subprocess.run(
+        ["git", "-c", "user.name=prose-gate test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def stacked_repo(folder: Path) -> Path:
+    """Build `main`, a `parent` branch on it, and a `child` branch on `parent`. Each branch adds one flawed file."""
+    repo = folder / "repo"
+    repo.mkdir()
+    git(repo, "init", "--quiet", "--initial-branch=main")
+    (repo / "base.md").write_text("The service reads one table.\n", encoding="utf-8")
+    git(repo, "add", "base.md")
+    git(repo, "commit", "--quiet", "-m", "base")
+    git(repo, "switch", "--quiet", "-c", "parent")
+    (repo / "parent.md").write_text("The importer skips four source tables.\n", encoding="utf-8")
+    git(repo, "add", "parent.md")
+    git(repo, "commit", "--quiet", "-m", "parent")
+    git(repo, "switch", "--quiet", "-c", "child")
+    (repo / "child.md").write_text("The exporter writes three output files.\n", encoding="utf-8")
+    git(repo, "add", "child.md")
+    git(repo, "commit", "--quiet", "-m", "child")
+    return repo
+
+
+def stacked_branch_results() -> list[bool]:
+    """A run against `main` reports the parent's lines too. A run against the parent reports the child's lines alone."""
+    results: list[bool] = []
+    with tempfile.TemporaryDirectory() as folder:
+        repo = stacked_repo(Path(folder))
+        output, code = run(["--base", "main"], cwd=repo)
+        ok = code == 1 and "parent.md:1" in output and "child.md:1" in output
+        results.append(verdict("main as base includes the parent branch", ok, output))
+        output, code = run(["--base", "parent"], cwd=repo)
+        ok = code == 1 and "child.md:1" in output and "parent.md" not in output
+        results.append(verdict("parent as base reports the child branch alone", ok, output))
+    return results
 
 
 def rules_of(output: str) -> tuple[set[str], set[str]]:
@@ -232,6 +276,7 @@ def main() -> None:
         output, code = run(["--files", str(source)])
     hard, _ = rules_of(output)
     results.append(verdict("long docstring imperative is a violation", code == 1 and "LENGTH" in hard, output))
+    results += stacked_branch_results()
 
     failures = results.count(False)
     print("ALL PASS" if not failures else f"FAILURES: {failures}")
