@@ -1,19 +1,45 @@
 # reviews
 
-The `reviews` plugin holds two things for code review:
+The `reviews` plugin holds these parts for code review:
 
 - [guides/review-checks.md](guides/review-checks.md) holds the checks that
   every code review makes: living docs, and reuse and standards.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
   opinion from Gemini.
+- [scripts/review_ledger.py](scripts/review_ledger.py) decides when a pull
+  request review gets a Gemini pass, and records what each review pass finds.
 
 ## Use it
 
 Install it with `/plugin install reviews --marketplace rgant/claude-plugins`.
 
-A `SessionStart` hook adds the guide to the context of each session. A project
-can list its living docs and its pattern sources in its own review guide, and
-the checks read that list first.
+A `SessionStart` hook adds the guide to the context of each session, and a
+`SubagentStart` hook adds it, without its "Second opinion" section, to each
+subagent but a fork and `Explore`. A project can list its living
+docs and its pattern sources in its own review guide, and the checks read that
+list first.
+
+A pull request review gets a Gemini pass only if you set `REVIEWS_GEMINI=on`,
+because each Gemini review sends the changed files, the repository's
+`CLAUDE.md`, `AGENTS.md` and `GEMINI.md`, the review standards, and the review
+guide to Google. A review with `--uncommitted` also sends each untracked file
+that `.gitignore` does not exclude.
+With it on, each change in a risk area gets Gemini, and so does the share
+`SAMPLE_RATE` of the other changes. `SAMPLE_RATE` is in
+[scripts/review_ledger.py](scripts/review_ledger.py). To turn Gemini on, add
+the variable to `env` in `~/.claude/settings.json`.
+
+The ledger is `review-ledger.jsonl` in `CLAUDE_PLUGIN_DATA`. A Bash call in a
+session does not get that variable, so the hook puts it in the ledger command
+that it prints. A probe plugin on Claude Code 2.1.348 showed the variable in
+its `SessionStart` and `SubagentStart` hooks. If the hook does not have it, as
+in an eval run, the ledger is
+`~/.claude/plugins/data/reviews-rgant/review-ledger.jsonl`. To see what each
+pass adds, ask Claude to run the ledger command with `report`. In a terminal,
+run `review_ledger.py report` from the `scripts` folder of the plugin, through
+`uv run --no-project --quiet --python ">=3.14"`, with the same
+`CLAUDE_PLUGIN_DATA`. Add `--since <YYYY-MM-DD>` to count only the later
+records.
 
 ## Decisions
 
@@ -33,6 +59,37 @@ so the guide must stay under that cap.
 [tests/test_review_checks_hook.py](tests/test_review_checks_hook.py) checks
 it. `claude plugin details reviews` reports no context cost for the hook, so
 its token count leaves out the guide.
+
+**Subagents get the guide too.** A review often hands its work to a subagent,
+and a fresh subagent does not get the context of a `SessionStart` hook. So a
+`SubagentStart` hook adds the guide without its "Second opinion" section. Only
+the main session runs the ledger, because a second gate run would start a
+second Gemini pass. A fork inherits the context of its parent, and `Explore`
+only searches, so the hook adds nothing for them. No eval case measures this
+hook, because the main session copies the checks into the brief of the
+subagent. The results below say more.
+
+**The hook names the ledger command.** Claude Code fills in
+`${CLAUDE_PLUGIN_ROOT}` in a skill, but not in hook context. So the hook puts
+the full command of `review_ledger.py` above the guide. The command also sets
+`CLAUDE_PLUGIN_DATA` when the hook has it, so each review writes to one ledger.
+
+**Gemini is off until you turn it on.** The plugin installs from a public
+marketplace, and each Gemini review sends code to Google. A user must choose
+that, so `review_ledger.py gate` prints `off` until `REVIEWS_GEMINI=on`.
+
+**A script picks the Gemini reviews.** With Gemini on, `review_ledger.py gate`
+sends each change in a risk area to Gemini. Of the other changes, it sends the
+share `SAMPLE_RATE`, chosen by a hash of the repository, the pull request, and
+the commit. So the rate does not depend on the model. A rerun keeps the risk
+areas of the earlier runs, so one commit gets the same answer while the opt-in
+stays the same. After Gemini ran on a commit, the gate prints `done`, so a
+repeat review does not spend the quota again. The model still runs the gate and
+names the risk areas, so `report` counts each gate that called for Gemini with
+no status record after it. The gate prints its reason, `risk` or `sample`,
+because only a sampled change also gets a second Claude pass in a fresh
+subagent. Then the ledger can tell the value of a
+second pass from the value of a second model.
 
 **A held-out case judges each guide change.** If a case shows a gap and the
 guide changes to close it, that case cannot show that the change works in other
@@ -74,8 +131,9 @@ the private cases too, when they exist.
 
 Each cell gives the runs that passed. The `color-token` and `smtp-default`
 runs used Claude Code 2.1.337 on 2026-12-04. The `flag-rename` and
-`webhook-secret` runs used Claude Code 2.1.339 on 2026-12-07. The new `-clear`
-cases ran with `--ablation none`, so they have no run without the plugin.
+`webhook-secret` runs used Claude Code 2.1.339 on 2026-12-07. The other runs
+used Claude Code 2.1.348 on 2026-12-15. A "not run" cell is an arm that the run
+left out with `--ablation none`, or a model that the run did not use.
 
 | Case | Sonnet, with | Sonnet, without | Opus, with | Opus, without |
 | --- | --- | --- | --- | --- |
@@ -87,6 +145,34 @@ cases ran with `--ablation none`, so they have no run without the plugin.
 | `color-token-clear` | 3/3 | 3/3 | 3/3 | 3/3 |
 | `flag-rename-clear` | 3/3 | not run | 3/3 | not run |
 | `webhook-secret-clear` | 3/3 | not run | 3/3 | not run |
+
+On 2026-12-15, `flag-rename-agents-find` and `flag-rename-relay-find` had the
+reviewer hand the review to a subagent. With the plugin, each brief to the
+subagent told it to check the docs and the README, so the brief carried the
+checks. So these cases could not show what the `SubagentStart` hook adds, and
+the suite does not keep them.
+
+On the same date, `false-premise-find` tested a docstring that claims a sort
+that the code does not do. Its first run without the plugin passed 2 of 3.
+The grader changed after that run, and the reruns passed 3 of 3 in each arm
+on Sonnet and Opus. So the guide has no section for that pattern, and the
+suite does not keep that case, its `-clear` pair, or the held-out pair
+`stale-docstring`.
+
+The "Before you post" and "Second opinion" sections came after the runs in the
+table. With the guide that holds them, each `-find` case passed 3 of 3 runs on
+Sonnet with the plugin. The `-clear` cases also ran again on Sonnet with the
+plugin, with that guide and with a copy that has no "Before you post" section:
+
+| Case | Guide with "Before you post" | Guide without it |
+| --- | --- | --- |
+| `color-token-clear` | 3/3 | not run |
+| `smtp-default-clear` | 3/3 | not run |
+| `flag-rename-clear` | 2/3, then 4/5 | 4/5 |
+| `webhook-secret-clear` | 3/3 | not run |
+
+`flag-rename-clear` gives a false finding in some runs with either guide, so
+its failures do not show a regression from "Before you post".
 
 `smtp-default` is the held-out pair for step 4 of "Living docs".
 `flag-rename` and `webhook-secret` are held-out pairs written before any run.

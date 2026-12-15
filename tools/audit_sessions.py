@@ -4,8 +4,9 @@
 Rob runs this by hand, and a SessionStart hook runs `audit_reminder.py` to remind him when a run is
 due. The audit reads each transcript under `~/.claude/projects`, one line at a time. A subagent
 transcript counts as its own session, because a subagent loads the same guides, and its edits do not
-appear in the parent transcript. A subagent gets the writing guides from the shared CLAUDE.md, and
-the debugging and delegation cores from the `SubagentStart` hooks of those plugins.
+appear in the parent transcript. A subagent gets the writing guides from the shared CLAUDE.md. It gets
+the debugging and delegation cores and the review checks from the `SubagentStart` hooks of the
+`debugging`, `delegation` and `reviews` plugins.
 
 Each entry in `CHECKS` counts things in one transcript event, and its `flagged` function names the
 sessions that `--sessions` lists. The `tests` check counts the added lines of a test-file edit that

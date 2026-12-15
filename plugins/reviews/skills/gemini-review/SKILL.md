@@ -1,6 +1,6 @@
 ---
 name: gemini-review
-description: Use when the user asks for a Gemini review or a second opinion from Gemini, or a review "with agy" or "with Antigravity". It reviews uncommitted changes, files, folders, or a design or plan document. Read-only. Never use it on your own initiative, because each run spends the user's small Gemini quota.
+description: Use when the user asks for a Gemini review or a second opinion from Gemini, or a review "with agy" or "with Antigravity", or when the ledger gate of a pull request review prints `risk` or `sample`. It reviews uncommitted changes, the commits of a pull request, files, folders, or a design or plan document. Read-only. Never use it in any other case, because each run spends the user's small Gemini quota.
 ---
 
 # Gemini review
@@ -16,10 +16,14 @@ a review takes minutes.
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh --uncommitted src/retry.py tests/test_retry.py
+${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh --base origin/main
 ${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh path/to/file.py path/to/folder
 ${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh --focus "check the retry bounds" docs/x-design.md
 ```
 
+- In a pull request worktree, give `--base origin/<base branch>`. A local base
+  branch can be out of date. Then the diff holds commits that are not in the
+  pull request.
 - Name the paths of the change under review. Review all uncommitted changes only
   when the user asks for it, because the working tree can hold large work in
   progress.
@@ -31,8 +35,13 @@ ${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh --focus "check 
   stderr line. Do not run it again without the user's approval.
 - If the script reports denied reads, the reviewer wanted a file it did not get.
   Tell the user which review areas lack context.
-- If the input is over `--max-bytes`, tell the user the size and ask for a
-  smaller target. Do not raise the limit on your own.
+- If the script exits 3, the input is over `--max-bytes`. Do not raise the
+  limit on your own. If the user asked for the review, tell the user the size
+  and ask for a smaller target.
+- If the ledger gate picked this pull request review, do not run the script
+  again after a failure. Record each run with `ledger status`, as the
+  "Second opinion" section of the review checks says. Exit 0 is `ran`, exit 3 is
+  `skipped-size`, and any other exit is `failed`. Then go on with the review.
 
 ## Check each finding
 

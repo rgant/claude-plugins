@@ -12,7 +12,10 @@ Install only the plugins you want. Each plugin works on its own.
 - [reviews](plugins/reviews/) holds the checks that every code review makes,
   for living docs and for reuse. A hook loads its guide in each session. It
   also gets second-opinion code reviews from other models. See
-  [gemini-review](plugins/reviews/skills/gemini-review/README.md).
+  [gemini-review](plugins/reviews/skills/gemini-review/README.md). A script
+  decides when a pull request review gets a Gemini pass, and a ledger records
+  what each review pass finds. Gemini stays off until you set
+  `REVIEWS_GEMINI=on`.
 - [statusline](plugins/statusline/) is a status line with the folder, git state,
   model, context use, and session tokens. Run `/statusline:setup` after you
   install it.
@@ -28,8 +31,12 @@ A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a timeout of 5 or 10 seconds, and a download can take longer. The `statusline` plugin needs `jq`.
 
-The `reviews` plugin needs `jq` and the agy (Antigravity) CLI, signed in to a
-Google account. A review sends the files under review to Google.
+The `reviews` plugin needs `jq`. A Gemini review also needs the agy
+(Antigravity) CLI, signed in to a Google account. A Gemini review sends the
+files under review and the review guide to Google. It also sends the review
+standards and the repository's `CLAUDE.md`, `AGENTS.md` and `GEMINI.md`. With
+`--uncommitted`, the files under review include each untracked file that
+`.gitignore` does not exclude.
 [Setup on a new machine](plugins/reviews/skills/gemini-review/README.md#setup-on-a-new-machine)
 gives the steps.
 

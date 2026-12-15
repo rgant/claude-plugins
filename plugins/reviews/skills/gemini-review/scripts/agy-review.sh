@@ -10,15 +10,17 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: agy-review.sh [options] [--uncommitted] [PATH...]
+Usage: agy-review.sh [options] [--uncommitted | --base REF] [PATH...]
 
 Copy the review inputs into a throwaway folder and run a Gemini review on
 them with agy. Run it from inside the repo to review.
 
 Targets:
   --uncommitted        Review staged, unstaged and untracked changes.
-  PATH...              With --uncommitted, review only the changes under
-                       these paths. Alone, review these files or folders.
+  --base REF           Review the commits after the merge base of REF and HEAD,
+                       as in a pull request worktree.
+  PATH...              With --uncommitted or --base, review only the changes
+                       under these paths. Alone, review these files or folders.
 
 Options:
   --focus TEXT         Add review instructions, for example "check the retry logic".
@@ -36,8 +38,8 @@ Output: the last line on stdout is the run folder. It holds review.md (the
 review text), result.json (the raw agy output), stderr.txt, and workspace/
 (the inputs agy saw).
 
-Exit status: 0 on a complete review, 2 when agy timed out or failed, 1 on a
-usage or input error.
+Exit status: 0 on a complete review, 2 when agy timed out or failed, 3 when
+the input is over --max-bytes, 1 on a usage or input error.
 EOF
 }
 
@@ -47,6 +49,7 @@ die() {
 }
 
 uncommitted=false
+base=""
 focus=""
 model=""
 effort=""
@@ -61,6 +64,10 @@ while (($# > 0)); do
       exit 0
       ;;
     --uncommitted) uncommitted=true ;;
+    --base)
+      base="${2:?--base needs a value}"
+      shift
+      ;;
     --focus)
       focus="${2:?--focus needs a value}"
       shift
@@ -92,7 +99,8 @@ while (($# > 0)); do
   shift
 done
 
-if [[ "$uncommitted" == false && ${#paths[@]} -eq 0 ]]; then
+[[ "$uncommitted" == true && -n "$base" ]] && die "use --uncommitted or --base, not both"
+if [[ "$uncommitted" == false && -z "$base" && ${#paths[@]} -eq 0 ]]; then
   usage >&2
   exit 1
 fi
@@ -109,6 +117,7 @@ else
   root="$PWD"
 fi
 [[ "$uncommitted" == true && "$in_git" == false ]] && die "--uncommitted needs a git repo"
+[[ -n "$base" && "$in_git" == false ]] && die "--base needs a git repo"
 
 run_dir="$(mktemp -d "${TMPDIR:-/tmp}/agy-review.XXXXXX")"
 ws="$run_dir/workspace"
@@ -125,7 +134,7 @@ rel_paths=(.)
 if ((${#paths[@]} > 0)); then
   rel_paths=()
   for p in "${paths[@]}"; do
-    [[ "$uncommitted" == false && ! -e "$p" ]] && die "no such path: $p"
+    [[ "$uncommitted" == false && -z "$base" && ! -e "$p" ]] && die "no such path: $p"
     case "$p" in
       "$root") rel="." ;;
       /*)
@@ -143,16 +152,23 @@ if [[ "$uncommitted" == true ]]; then
   git -C "$root" rev-parse --verify --quiet HEAD >/dev/null || die "the repo has no commit to diff against"
   git -C "$root" diff HEAD -- "${rel_paths[@]}" >"$ws/REVIEW-DIFF.patch"
   {
-    git -C "$root" diff HEAD --name-only --diff-filter=d -- "${rel_paths[@]}"
-    git -C "$root" ls-files --others --exclude-standard -- "${rel_paths[@]}"
+    git -C "$root" diff HEAD -z --name-only --diff-filter=d -- "${rel_paths[@]}" | tr '\0' '\n'
+    git -C "$root" ls-files -z --others --exclude-standard -- "${rel_paths[@]}" | tr '\0' '\n'
   } | sort -u >"$file_list"
-  [[ -s "$file_list" ]] || die "no uncommitted changes to review"
+  [[ -s "$file_list" || -s "$ws/REVIEW-DIFF.patch" ]] || die "no uncommitted changes to review"
   target="the uncommitted changes in this repo. REVIEW-DIFF.patch holds the diff of tracked files against HEAD. The folder holds full copies of every changed file and every untracked file. Review the changes, and use the full files for context"
+elif [[ -n "$base" ]]; then
+  git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null || die "no such commit: $base"
+  git -C "$root" diff "$base...HEAD" -- "${rel_paths[@]}" >"$ws/REVIEW-DIFF.patch" ||
+    die "git cannot diff $base...HEAD. A shallow clone can lack the merge base."
+  git -C "$root" diff "$base...HEAD" -z --name-only --diff-filter=d -- "${rel_paths[@]}" | tr '\0' '\n' | sort -u >"$file_list"
+  [[ -s "$ws/REVIEW-DIFF.patch" ]] || die "no commits after $base change these paths"
+  target="the commits of a pull request. REVIEW-DIFF.patch holds the diff of the commits after the base. The folder holds full copies of every changed file. Review the changes, and use the full files for context"
 else
   : >"$file_list"
   for rel in "${rel_paths[@]}"; do
     if [[ "$in_git" == true ]]; then
-      git -C "$root" ls-files --cached --others --exclude-standard -- "$rel" >>"$file_list"
+      git -C "$root" ls-files -z --cached --others --exclude-standard -- "$rel" | tr '\0' '\n' >>"$file_list"
     else
       (cd "$root" && find "$rel" -type f -not -path '*/.git/*') >>"$file_list"
     fi
@@ -162,13 +178,24 @@ else
   target="these files and folders: ${paths[*]}"
 fi
 
-# Copy each review file into the workspace at the same relative path.
+# Copy each review file into the workspace at the same relative path. With --base, the copy is the
+# file as HEAD holds it, so it matches the diff even if the working tree holds other edits. A
+# submodule path is not a file, so the loop skips it. The lists come from `git -z`, because Git
+# quotes a non-ASCII name in its default output.
 total=0
 while IFS= read -r f; do
-  [[ -f "$root/$f" ]] || continue
+  if [[ -n "$base" ]]; then
+    [[ "$(git -C "$root" cat-file -t "HEAD:$f" 2>/dev/null)" == blob ]] || continue
+  else
+    [[ -f "$root/$f" ]] || continue
+  fi
   mkdir -p "$ws/$(dirname "$f")"
-  cp "$root/$f" "$ws/$f"
-  total=$((total + $(wc -c <"$root/$f")))
+  if [[ -n "$base" ]]; then
+    git -C "$root" show "HEAD:$f" >"$ws/$f"
+  else
+    cp "$root/$f" "$ws/$f"
+  fi
+  total=$((total + $(wc -c <"$ws/$f")))
 done <"$file_list"
 [[ -f "$ws/REVIEW-DIFF.patch" ]] && total=$((total + $(wc -c <"$ws/REVIEW-DIFF.patch")))
 
@@ -176,7 +203,7 @@ if ((total > max_bytes)); then
   echo "agy-review: $total bytes of input is over the --max-bytes limit of $max_bytes." >&2
   echo "agy-review: the largest input files:" >&2
   (cd "$ws" && find . -type f -exec wc -c {} + | sort -rn | sed -n '2,11p') >&2
-  exit 1
+  exit 3
 fi
 
 # agy loads AGENTS.md from the workspace. Put the shared standards and the repo's own rule files in

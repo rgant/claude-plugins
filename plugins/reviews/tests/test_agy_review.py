@@ -31,6 +31,8 @@ FAKE_AGY = """#!/usr/bin/env bash
 cp AGENTS.md "$FAKE_OUT/agents.md" 2>/dev/null || : >"$FAKE_OUT/agents.md"
 cp REVIEW-GUIDE.md "$FAKE_OUT/guide.md" 2>/dev/null
 cp REVIEW-DIFF.patch "$FAKE_OUT/diff.patch" 2>/dev/null
+cp a.py "$FAKE_OUT/a.py" 2>/dev/null
+find . -type f -not -name AGENTS.md | sort >"$FAKE_OUT/files.txt"
 env | grep -E '^(GEMINI_API_KEY|GOOGLE_[A-Z_]+)=' | cut -d= -f1 >"$FAKE_OUT/keys.txt"
 printf '%s' "$FAKE_RESULT"
 """
@@ -58,6 +60,8 @@ class Run(NamedTuple):
     guide: str | None
     diff: str
     keys: str
+    source: str
+    files: str
 
 
 def read(path: Path) -> str:
@@ -94,7 +98,16 @@ def run(
     env.update(extra_env or {})
     proc = subprocess.run(["bash", str(SCRIPT), *args], cwd=tmp / "repo", capture_output=True, text=True, env=env)
     guide_copy = (out / "guide.md").read_text() if (out / "guide.md").exists() else None
-    return Run(proc.returncode, proc.stderr, read(out / "agents.md"), guide_copy, read(out / "diff.patch"), read(out / "keys.txt"))
+    return Run(
+        proc.returncode,
+        proc.stderr,
+        read(out / "agents.md"),
+        guide_copy,
+        read(out / "diff.patch"),
+        read(out / "keys.txt"),
+        read(out / "a.py"),
+        read(out / "files.txt"),
+    )
 
 
 def main() -> None:
@@ -110,6 +123,7 @@ def main() -> None:
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         (repo / "a.py").write_text("x = 1\n")
         (repo / "CLAUDE.md").write_text("Repo rule: keep it small.\n")
+        (repo / "b.py").write_text("y = 1\n")
         standards = tmp / "standards.md"
         standards.write_text("Shared rule: lead with the outcome.\n")
         (tmp / "guides").mkdir()
@@ -138,6 +152,32 @@ def main() -> None:
         (repo / "a.py").write_text("x = 2\n")
         diff = run(tmp, "No findings", None, args=("--uncommitted",))
 
+        # A pull request worktree has its change in commits. --base reviews the commits after the
+        # base, and copies each file as HEAD holds it, not as the working tree holds it.
+        base = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        (repo / "b.py").unlink()
+        # A change that only deletes files has a diff and no file to copy.
+        uncommitted_deletion = run(tmp, "No findings", None, args=("--uncommitted", "b.py"))
+        (repo / "caf\u00e9.md").write_text("A non-ASCII name.\n")
+        # Git quotes a non-ASCII name unless core.quotePath is false, so force the default.
+        quoted = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.quotePath", "GIT_CONFIG_VALUE_0": "true"}
+        untracked = run(tmp, "No findings", None, args=("--uncommitted",), extra_env=quoted)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "second"], check=True)
+        (repo / "a.py").write_text("x = 3\n")
+        committed = run(tmp, "No findings", None, args=("--base", base), extra_env=quoted)
+        limited = run(tmp, "No findings", None, args=("--base", base, "a.py"))
+        unchanged = run(tmp, "No findings", None, args=("--base", base, "CLAUDE.md"))
+        bad_ref = run(tmp, "No findings", None, args=("--base", "no-such-branch"))
+        both = run(tmp, "No findings", None, args=("--base", base, "--uncommitted"))
+        base_deletion = run(tmp, "No findings", None, args=("--base", base, "b.py"))
+        tree = subprocess.run([*git, "rev-parse", "HEAD^{tree}"], check=True, capture_output=True, text=True).stdout.strip()
+        not_commit = run(tmp, "No findings", None, args=("--base", tree))
+        # A commit with no parent shares no merge base with HEAD, as in a shallow clone.
+        orphan = subprocess.run([*git, "commit-tree", tree, "-m", "orphan"], check=True, capture_output=True, text=True).stdout.strip()
+        no_merge_base = run(tmp, "No findings", None, args=("--base", orphan))
+        named = run(tmp, "No findings", None, args=("caf\u00e9.md",), extra_env=quoted)
+
     checks = [
         ("reply with no review exits 2", empty_code == 2 and "no findings" in empty_err.lower()),
         ("No findings exits 0", none_code == 0),
@@ -147,11 +187,28 @@ def main() -> None:
         ("no standards without the variable", "Shared rule" not in without_std and "Repo rule" in without_std),
         ("print_timeout exits 2", timed_out.code == 2 and "incomplete" in timed_out.stderr),
         ("a status other than SUCCESS exits 2", failed.code == 2 and "incomplete" in failed.stderr),
-        ("input over --max-bytes exits 1", too_big.code == 1 and "--max-bytes" in too_big.stderr),
+        ("input over --max-bytes exits 3", too_big.code == 3 and "--max-bytes" in too_big.stderr),
         ("AGY_REVIEW_GUIDE is copied to REVIEW-GUIDE.md", with_guide.guide == "Guide rule: rank by severity.\n"),
         ("no guide without the variable", without_guide.guide is None),
         ("the Google key variables are unset", keyed.code == 0 and keyed.keys.strip() == ""),
         ("--uncommitted writes the diff", diff.code == 0 and "-x = 1" in diff.diff and "+x = 2" in diff.diff),
+        ("--base writes the diff of the commits", committed.code == 0 and "+x = 2" in committed.diff and "x = 3" not in committed.diff),
+        ("--base copies the file at HEAD", committed.source == "x = 2\n"),
+        ("--base and --uncommitted together exit 1", both.code == 1 and "--base" in both.stderr),
+        ("--base copies a non-ASCII name", committed.code == 0 and "./caf\u00e9.md" in committed.files),
+        ("--base leaves out a deleted file", "./b.py" not in committed.files and "deleted file" in committed.diff),
+        ("paths limit --base", limited.code == 0 and set(limited.files.split()) == {"./REVIEW-DIFF.patch", "./a.py"}),
+        ("--base with no change under the paths exits 1", unchanged.code == 1 and "no commits" in unchanged.stderr),
+        ("--base with an unknown ref exits 1", bad_ref.code == 1 and "no such commit" in bad_ref.stderr),
+        ("--base with a tree, not a commit, exits 1", not_commit.code == 1 and "no such commit" in not_commit.stderr),
+        ("--base with no merge base exits 1", no_merge_base.code == 1 and "agy-review: git cannot diff" in no_merge_base.stderr),
+        ("--base reviews a change that only deletes files", base_deletion.code == 0 and "deleted file" in base_deletion.diff),
+        (
+            "--uncommitted reviews a change that only deletes files",
+            uncommitted_deletion.code == 0 and "deleted file" in uncommitted_deletion.diff,
+        ),
+        ("--uncommitted copies a non-ASCII name", untracked.code == 0 and "./caf\u00e9.md" in untracked.files),
+        ("a path argument copies a non-ASCII name", named.code == 0 and "./caf\u00e9.md" in named.files),
     ]
     for name, ok in checks:
         if not ok:

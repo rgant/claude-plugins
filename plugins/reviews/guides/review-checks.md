@@ -51,3 +51,66 @@ it drifts from the original, and the next author copies the copy.
    rule in the doc that owns the area. If a linter can enforce the rule, ask for
    a lint rule too. The migration of old code goes to a ticket, not to this pull
    request.
+
+## Before you post
+
+A finding comes from one pass of reasoning, and that pass cannot see its own
+error. A second read of the whole draft finds a finding that rests on a wrong
+fact or a wrong reason.
+
+1. Read the whole draft again.
+2. For each finding, confirm in the code that the defect exists.
+3. Confirm that the reason the finding gives is true.
+4. Drop or correct each finding that fails step 2 or step 3.
+
+## Second opinion
+
+This section applies when the user asks for a review of a GitHub pull request.
+Gemini reviews a change only if the user sets `REVIEWS_GEMINI=on`, because each
+Gemini review sends the changed files and the repository rules to Google. With
+it on, a script picks the changes for Gemini at a fixed rate, so the choice
+does not depend on the model. A ledger records each finding, so a later report
+can show what each pass adds. The report also counts each gate that called for
+Gemini with no status record after it, so a skipped Gemini run shows. The
+command above this guide runs the ledger. The steps call it `ledger`.
+
+In the steps, `<review>` means `--repo <owner/name> --pr <n> --sha <hash>`.
+`<hash>` is the full 40-character hash of the head commit.
+
+1. Find the risk areas that the change touches:
+   - `database`: a schema or a migration
+   - `iam`: IAM or permissions
+   - `auth`: authentication
+   - `secrets`
+   - `security`: a security control
+2. Before the review, run `ledger gate <review>` once. Add `--risk <area>` for
+   each area from step 1. The gate prints one word:
+   - `risk` or `sample`: Gemini reviews the change.
+   - `none`: the sample did not pick the change.
+   - `off`: the user did not turn Gemini on.
+   - `done`: Gemini already reviewed this commit.
+
+   Whatever the gate prints, record the findings and the outcomes with steps 5
+   to 10.
+3. If the gate prints `risk` or `sample`, run the `gemini-review` skill from
+   the pull request worktree. Give it `--base origin/<base branch>` and
+   `--effort medium`.
+4. If the gate prints `sample`, also run a second Claude pass. Give it to a
+   fresh subagent with the worktree path and the diff. Do not send it the
+   first findings.
+5. Check each finding of each pass against the code. Record each one with
+   `ledger add <review> --source <source> --verdict <verdict> --finding -`.
+   `<source>` is `claude-first`, `claude-second`, or `gemini`. `<verdict>` is
+   `confirmed`, `rejected`, or `unverified`. The command prints the id of the
+   finding.
+6. Send the finding text on stdin with a quoted heredoc, such as
+   `<<'LEDGER_END'`. The quotes stop the shell from expanding `$(...)` in the
+   text. The text must not hold a line that is only the delimiter.
+7. If a finding repeats a finding of another pass, record the other finding
+   first. Then add `--same-as <id>` with the id that the first record printed.
+8. After each agy run, run `ledger status <review> --gemini <result>`.
+   `<result>` is `ran`, `failed`, or `skipped-size`. For a fault, add the
+   stderr line as `--detail`.
+9. A Gemini fault never stops the review. Post the findings of the Claude passes.
+10. When the review posts, run `ledger outcome --id <id> --posted yes` or `no`
+    for each confirmed finding.

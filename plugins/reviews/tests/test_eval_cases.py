@@ -134,6 +134,7 @@ def main() -> None:
     for case in cases:
         meta = frontmatter(case / "prompt.md")
         check(meta.get("allowed_tools") == "[Read, Glob, Grep]", f"{case.name}: the reviewer must read and search only")
+        check(meta.get("disallowed_tools") == "[Agent]", f"{case.name}: the reviewer must not hand the review to a subagent")
         check((case / "case.yaml").read_text(encoding="utf-8").count(f"name: {case.name}\n") == 1, f"{case.name}: case.yaml name")
         graders = sorted((case / "graders").glob("*.md"))
         check(len(graders) == 1, f"{case.name}: graders {graders}")

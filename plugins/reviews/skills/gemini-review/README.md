@@ -21,8 +21,10 @@ rules. This skill fixes both:
 
 1. The script copies the review inputs into a throwaway folder under `$TMPDIR`.
    For `--uncommitted`, the inputs are the diff against `HEAD` and full copies
-   of each changed or untracked file. Paths after `--uncommitted` limit the
-   inputs to the changes under those paths.
+   of each changed or untracked file. For `--base <ref>`, the inputs are the
+   diff of the commits after the merge base of `<ref>` and `HEAD`, and each
+   changed file as `HEAD` holds it. Paths after either option limit the inputs
+   to the changes under those paths.
 2. It writes the repo's `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` into one
    `AGENTS.md` in that folder, because agy loads `AGENTS.md` and not
    `CLAUDE.md`. If `AGY_REVIEW_STANDARDS` names a file, its text goes first in
@@ -79,6 +81,18 @@ This skill meets the conditions in that reply:
 - Use documented flags only.
 - Never bundle agy or credentials.
 - Label the skill as unofficial. The top of this README does that.
+
+**When a review calls it.** A user can ask for it, and `REVIEWS_GEMINI` does
+not apply to that request. If the user sets `REVIEWS_GEMINI=on`, a pull request
+review also calls it when the ledger gate prints `risk` or `sample`: for each
+change in a risk area, and for the share `SAMPLE_RATE` of the other changes.
+The gate is off by default, because each review sends the changed files and the
+repository rules to Google. The "Second opinion" section of
+[review-checks.md](../../guides/review-checks.md) holds the steps, and
+[review_ledger.py](../../scripts/review_ledger.py) holds the gate. A script
+picks the sample, so the rate does not depend on the model. The ledger report
+counts each gate that called for Gemini with no status record, so a skipped run
+shows.
 
 **Quota.** Thinking tokens are most of the cost of a review. `--effort low` or
 `--effort medium` lowers it. `--max-bytes` refuses a large input before agy
