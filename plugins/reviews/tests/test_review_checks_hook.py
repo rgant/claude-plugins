@@ -2,9 +2,9 @@
 """Run each command in hooks.json through a shell, the way Claude Code runs it.
 
 The plugin root holds a space, because a teammate's home folder can hold one. The output must carry
-the whole guide as `additionalContext` for a session. Each subagent other than a fork and `Explore`
-must get the guide without its "Second opinion" section, because only the main session runs the
-ledger. If the guide is gone, the hook must print nothing and exit 0. Claude Code replaces an
+the whole guide as `additionalContext` for a session, after a pointer to `second-opinion.md` and the
+ledger command. Each subagent other than a fork and `Explore` must get the guide alone, because only
+the main session runs the ledger. If the guide is gone, the hook must print nothing and exit 0. Claude Code replaces an
 `additionalContext` over 10,000 characters with a file path and a preview, so the guide must stay
 under that cap (https://code.claude.com/docs/en/hooks.md).
 
@@ -57,24 +57,26 @@ def main() -> None:
 
         start = context(run_hook(plugin_root, "SessionStart"), "SessionStart")
         check(start.endswith(guide), "a session does not get the whole guide")
-        check(str(script) in start.splitlines()[0], f"the first line does not name {script}: {start.splitlines()[0]!r}")
+        pointer, command_line = start.splitlines()[:2]
+        steps = Path(pointer.partition("`")[2].partition("`")[0])
+        check(steps == plugin_root.resolve() / "guides" / "second-opinion.md", f"the first line names {steps}")
+        check(steps.is_file(), f"the first line names a file that does not exist: {steps}")
+        check(str(script) in command_line, f"the second line does not name {script}: {command_line!r}")
         check(len(start) <= CONTEXT_CAP, f"the output holds {len(start)} characters, over the hook cap of {CONTEXT_CAP}")
 
         # The model runs the printed command in a shell, so a quote or a `$` in a path must reach the
         # script unchanged.
         data = Path(tmp) / 'data "dir" $HOME'
         with_data = context(run_hook(plugin_root, "SessionStart", data=str(data)), "SessionStart")
-        command = with_data.splitlines()[0].partition("`")[2].rpartition("`")[0]
+        command = with_data.splitlines()[1].partition("`")[2].rpartition("`")[0]
         review = "--repo acme/app --pr 1 --sha " + "a" * 40
         done = subprocess.run(["/bin/sh", "-c", f"{command} gate {review}"], capture_output=True, text=True, check=False)
         check(done.returncode == 0, f"the printed command fails: {done.stderr}")
         check((data / "review-ledger.jsonl").exists(), f"the printed command does not write to {data}: {command!r}")
 
         sub = context(run_hook(plugin_root, "SubagentStart"), "SubagentStart")
-        # The hook cuts the guide at "Second opinion", so a section after it would be lost.
-        check("\n## " not in guide.partition("\n## Second opinion\n")[2], "a section follows Second opinion in the guide")
-        check(guide.startswith(sub) and "\n## Before you post\n" in sub, "a subagent does not get the start of the guide")
-        check("Second opinion" not in sub and "ledger" not in sub, "a subagent gets the ledger steps")
+        check(sub == guide, "a subagent does not get the guide alone")
+        check("second-opinion" not in sub and "ledger" not in sub, "a subagent gets the ledger steps")
         for agent in ("fork", "Explore"):
             done = run_hook(plugin_root, "SubagentStart", agent)
             check(done.returncode == 0 and done.stdout == "", f"{agent}: exit {done.returncode}, output {done.stdout[:60]!r}")

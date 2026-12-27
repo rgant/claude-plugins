@@ -28,13 +28,12 @@ A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a timeout of 5 or 10 seconds, and a download can take longer. The `statusline` plugin needs `jq`.
+The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a short timeout, and a download can take longer. The `statusline` plugin needs `jq`.
 
-The `reviews` plugin needs `jq`. A Gemini review also needs the agy
-(Antigravity) CLI, signed in to a Google account. A Gemini review runs
-inside the repository and sends code to Google. It can send any file that it
-reads, even one that `.gitignore` excludes. It also sends the review standards
-and the review guide.
+A Gemini review from the `reviews` plugin needs `jq` and the agy (Antigravity)
+CLI, signed in to a Google account. A Gemini review runs inside the repository
+and sends code to Google. It can send any file that it reads, even one that
+`.gitignore` excludes. It also sends the review standards and the review guide.
 [Setup on a new machine](plugins/reviews/skills/gemini-review/README.md#setup-on-a-new-machine)
 gives the steps.
 
@@ -83,9 +82,9 @@ audit kept dates has only a month, so a split inside that month puts it in its
 own row.
 
 [tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to suggest a
-run when the last one is more than 21 days old. To set it up on a new machine,
-add a `SessionStart` hook to `~/.claude/settings.json` with this command and a
-`timeout` of 5:
+run when the last one is older than its `DUE_AFTER`. To set it up on a new
+machine, add a `SessionStart` hook to `~/.claude/settings.json` with this command
+and a `timeout` of 5:
 
 `uv run --no-project --quiet --python ">=3.14" "$HOME/Programming/claude-plugins/tools/audit_reminder.py"`
 
@@ -105,13 +104,15 @@ Use the path of your clone.
   its own `tests/` folder.
 - `tools/` holds Rob's session audit and its reminder. They serve Rob, so they
   belong to no plugin.
+- `pyproject.toml` and `uv.lock` hold the development tools, such as ruff. No
+  plugin uses them.
 
 ## Checks
 
 CI runs these checks on each push. Run them locally before a pull request:
 
 - `claude plugin validate .`
-- `uvx ruff check .` and `uvx ruff format --check .`
+- `uv run --locked ruff check .` and `uv run --locked ruff format --check .`
 - `shellcheck` on each `.sh` file, and `actionlint`
 - Each `test_*.py` script in `tests/` and in a plugin `tests/` folder, run with
   `uv run --no-project --python ">=3.14"`

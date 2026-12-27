@@ -1,5 +1,6 @@
 __pycache__/
 .ruff_cache/
+.venv/
 .superpowers/
 tests/private-names.txt
 tests/private-corpus/

@@ -7,13 +7,14 @@ the no-plugin arm of an eval run drops the hook. A clear or a compact loads the 
 matcher leaves out `resume` and `fork`, because Claude Code keeps the text of the first run in the
 transcript of those sessions.
 
-For a session, the hook puts the ledger command above the guide. Hook context gets no
-`${CLAUDE_PLUGIN_ROOT}` substitution, so the command names the full path of the script, and it sets
-`CLAUDE_PLUGIN_DATA` when the hook has it, so every run of the command writes to one ledger.
+For a session, the hook puts a pointer to `guides/second-opinion.md` and the ledger command above
+the guide. Only a pull request review needs the steps in that file, so the other sessions do not pay
+for them. Hook context gets no `${CLAUDE_PLUGIN_ROOT}` substitution, so the hook names full paths.
+The command sets `CLAUDE_PLUGIN_DATA` when the hook has it, so every run writes to one ledger.
 
 A review hands its work to subagents, and a fresh subagent does not get the context of a
 `SessionStart` hook. So `hooks.json` also runs this hook on `SubagentStart`. A subagent gets the
-guide without its "Second opinion" section, because only the main session runs the ledger, and a
+guide without the pointer and the command, because only the main session runs the ledger, and a
 second gate run would start a second Gemini pass. A fork inherits the context of its parent, and
 `Explore` only searches, so the hook adds nothing for them.
 
@@ -29,11 +30,11 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
 GUIDE = PLUGIN / "guides" / "review-checks.md"
+SECOND_OPINION = PLUGIN / "guides" / "second-opinion.md"
 LEDGER = PLUGIN / "scripts" / "review_ledger.py"
 
 # Agent types that get no guide: a fork inherits it, and `Explore` only searches.
 SKIP_AGENTS = frozenset({"fork", "Explore"})
-SUBAGENT_CUT = "\n## Second opinion\n"
 
 
 def event_name(raw: str) -> str:
@@ -57,6 +58,15 @@ def ledger_command() -> str:
     return f"{prefix}uv run --no-project --quiet --python {shlex.quote('>=3.14')} {shlex.quote(str(LEDGER))}"
 
 
+def second_opinion() -> str:
+    return (
+        "Before you review a GitHub pull request for the user, read all of "
+        f"`{SECOND_OPINION}`, and follow its steps during the review. "
+        "If a compact happens during the review, read the file again before you go on.\n"
+        f"The review ledger command is `{ledger_command()}`."
+    )
+
+
 def main() -> int:
     event = event_name(sys.stdin.read())
     if not event:
@@ -65,11 +75,7 @@ def main() -> int:
         guide = GUIDE.read_text(encoding="utf-8")
     except OSError:
         return 0
-    if event == "SubagentStart":
-        # "Second opinion" is the last section of the guide, and the hook test checks that.
-        context = guide.partition(SUBAGENT_CUT)[0]
-    else:
-        context = f"The review ledger command is `{ledger_command()}`.\n\n{guide}"
+    context = guide if event == "SubagentStart" else f"{second_opinion()}\n\n{guide}"
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}))
     return 0
 

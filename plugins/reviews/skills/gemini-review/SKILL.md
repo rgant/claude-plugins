@@ -49,7 +49,7 @@ finished, so never report "no findings".
 - After a failure, do not run the script again without the user's approval. Do
   not raise `--max-bytes` on your own.
 - If the ledger gate picked this review, do not ask. Record the result with
-  `ledger status`, as the "Second opinion" section of the review checks says.
+  `ledger status`, as `${CLAUDE_PLUGIN_ROOT}/guides/second-opinion.md` says.
   Then go on with the review.
 - If the script says that the repo changed during the review, compare the two
   state files that it names. Tell the user what changed. Do not undo it.

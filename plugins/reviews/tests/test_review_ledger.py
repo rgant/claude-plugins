@@ -58,8 +58,7 @@ def records(data: Path) -> list[dict[str, object]]:
 
 
 def second_opinion() -> str:
-    guide = (SCRIPT.parent.parent / "guides" / "review-checks.md").read_text(encoding="utf-8")
-    return guide.partition("\n## Second opinion\n")[2]
+    return (SCRIPT.parent.parent / "guides" / "second-opinion.md").read_text(encoding="utf-8")
 
 
 def test_gate(data: Path) -> None:

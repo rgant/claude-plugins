@@ -4,6 +4,8 @@ The `reviews` plugin holds these parts for code review:
 
 - [guides/review-checks.md](guides/review-checks.md) holds the checks that
   every code review makes: living docs, and reuse and standards.
+- [guides/second-opinion.md](guides/second-opinion.md) holds the steps that add
+  a Gemini pass to a pull request review and record each pass in the ledger.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
   opinion from Gemini.
 - [scripts/review_ledger.py](scripts/review_ledger.py) decides which extra
@@ -13,9 +15,9 @@ The `reviews` plugin holds these parts for code review:
 
 Install it with `/plugin install reviews --marketplace rgant/claude-plugins`.
 
-A `SessionStart` hook adds the guide to the context of each session, and a
-`SubagentStart` hook adds it, without its "Second opinion" section, to each
-subagent but a fork and `Explore`. A project can list its living
+A `SessionStart` hook adds the review checks to the context of each session, with
+a pointer to `second-opinion.md`. A `SubagentStart` hook adds the checks alone to
+each subagent but a fork and `Explore`. A project can list its living
 docs and its pattern sources in its own review guide, and the checks read that
 list first.
 
@@ -62,16 +64,27 @@ its token count leaves out the guide.
 
 **Subagents get the guide too.** A review often hands its work to a subagent,
 and a fresh subagent does not get the context of a `SessionStart` hook. So a
-`SubagentStart` hook adds the guide without its "Second opinion" section. Only
-the main session runs the ledger, because a second gate run would start a
+`SubagentStart` hook adds the guide without the pointer to `second-opinion.md`.
+Only the main session runs the ledger, because a second gate run would start a
 second Gemini pass. A fork inherits the context of its parent, and `Explore`
 only searches, so the hook adds nothing for them. No eval case measures this
 hook, because the main session copies the checks into the brief of the
 subagent. The results below say more.
 
+**The second-opinion steps load on demand.** Only a pull request review needs
+them, but the hook text costs tokens in every session. So the hook gives a
+pointer that names `second-opinion.md` and the reviews that need it. A compact
+can drop the steps during a review, so the pointer also says to read them again.
+
+The model can skip the read. Then it runs no gate, and `report` cannot count a
+gate that never ran. If a pull request review leaves no record in the ledger,
+suspect the pointer first. Claude Code can also ask for permission to read the
+file, because it is outside the project. A `claude -p` session cannot ask, so
+the read fails there unless the settings allow it.
+
 **The hook names the ledger command.** Claude Code fills in
 `${CLAUDE_PLUGIN_ROOT}` in a skill, but not in hook context. So the hook puts
-the full command of `review_ledger.py` above the guide. The command also sets
+the full command of `review_ledger.py` above the guide, next to the pointer. The command also sets
 `CLAUDE_PLUGIN_DATA` when the hook has it, so each review writes to one ledger.
 
 **Gemini is off until you turn it on.** The plugin installs from a public
@@ -165,8 +178,8 @@ on Sonnet and Opus. So the guide has no section for that pattern, and the
 suite does not keep that case, its `-clear` pair, or the held-out pair
 `stale-docstring`.
 
-The "Before you post" and "Second opinion" sections came after the runs in the
-table. With the guide that holds them, each `-find` case passed 3 of 3 runs on
+The "Before you post" section and the second-opinion steps came after the runs in
+the table. With a guide that held both, each `-find` case passed 3 of 3 runs on
 Sonnet with the plugin. The `-clear` cases also ran again on Sonnet with the
 plugin, with that guide and with a copy that has no "Before you post" section:
 

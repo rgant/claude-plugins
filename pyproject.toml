@@ -1,0 +1,19 @@
+[project]
+name = "claude-plugins"
+version = "0.1.0"
+description = "Development tools for the rgant plugin marketplace"
+requires-python = ">=3.14"
+dependencies = []
+
+# This file holds the development tools only. The plugins use the standard library, and their
+# scripts run with `--no-project`.
+[tool.uv]
+# uv ignores a version uploaded in the last 7 days, because a poisoned release is often found and
+# removed within days. For an urgent fix, add `exclude-newer-package = { <package> = false }` here,
+# and remove it when the release is 7 days old.
+exclude-newer = "7 days"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]

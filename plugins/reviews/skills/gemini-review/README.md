@@ -105,8 +105,8 @@ This skill meets the conditions in that reply:
 **When a review calls it.** A user can ask for it, and `REVIEWS_GEMINI` does not
 apply to that request. If the user sets `REVIEWS_GEMINI=on`, Gemini also reviews
 each pull request that Claude reviews. The gate is off by default, because each
-review sends code of the repository to Google. The "Second opinion" section of
-[review-checks.md](../../guides/review-checks.md) holds the steps, and
+review sends code of the repository to Google.
+[second-opinion.md](../../guides/second-opinion.md) holds the steps, and
 [review_ledger.py](../../scripts/review_ledger.py) holds the gate.
 
 **The ledger decides whether Gemini stays.** The records from 2026-12-15 to
