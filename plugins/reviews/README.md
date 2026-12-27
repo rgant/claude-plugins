@@ -6,8 +6,8 @@ The `reviews` plugin holds these parts for code review:
   every code review makes: living docs, and reuse and standards.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
   opinion from Gemini.
-- [scripts/review_ledger.py](scripts/review_ledger.py) decides when a pull
-  request review gets a Gemini pass, and records what each review pass finds.
+- [scripts/review_ledger.py](scripts/review_ledger.py) decides which extra
+  passes a pull request review gets, and records what each review pass finds.
 
 ## Use it
 
@@ -20,12 +20,12 @@ docs and its pattern sources in its own review guide, and the checks read that
 list first.
 
 A pull request review gets a Gemini pass only if you set `REVIEWS_GEMINI=on`,
-because each Gemini review sends the changed files, the repository's
-`CLAUDE.md`, `AGENTS.md` and `GEMINI.md`, the review standards, and the review
-guide to Google. A review with `--uncommitted` also sends each untracked file
-that `.gitignore` does not exclude.
-With it on, each change in a risk area gets Gemini, and so does the share
-`SAMPLE_RATE` of the other changes. `SAMPLE_RATE` is in
+because each Gemini review sends code to Google. The reviewer runs inside the
+repository, so it can send each file that it reads, an ignored file such as
+`.env.local` included. It also gets the review standards and the review guide.
+With it on, Gemini reviews each pull
+request. The share `SAMPLE_RATE` of the changes with no risk area also gets a
+second Claude pass. `SAMPLE_RATE` is in
 [scripts/review_ledger.py](scripts/review_ledger.py). To turn Gemini on, add
 the variable to `env` in `~/.claude/settings.json`.
 
@@ -38,8 +38,8 @@ in an eval run, the ledger is
 pass adds, ask Claude to run the ledger command with `report`. In a terminal,
 run `review_ledger.py report` from the `scripts` folder of the plugin, through
 `uv run --no-project --quiet --python ">=3.14"`, with the same
-`CLAUDE_PLUGIN_DATA`. Add `--since <YYYY-MM-DD>` to count only the later
-records.
+`CLAUDE_PLUGIN_DATA`. Add `--since <YYYY-MM-DD>` to count only the
+records from that date on.
 
 ## Decisions
 
@@ -78,18 +78,24 @@ the full command of `review_ledger.py` above the guide. The command also sets
 marketplace, and each Gemini review sends code to Google. A user must choose
 that, so `review_ledger.py gate` prints `off` until `REVIEWS_GEMINI=on`.
 
-**A script picks the Gemini reviews.** With Gemini on, `review_ledger.py gate`
-sends each change in a risk area to Gemini. Of the other changes, it sends the
-share `SAMPLE_RATE`, chosen by a hash of the repository, the pull request, and
-the commit. So the rate does not depend on the model. A rerun keeps the risk
-areas of the earlier runs, so one commit gets the same answer while the opt-in
-stays the same. After Gemini ran on a commit, the gate prints `done`, so a
-repeat review does not spend the quota again. The model still runs the gate and
-names the risk areas, so `report` counts each gate that called for Gemini with
-no status record after it. The gate prints its reason, `risk` or `sample`,
-because only a sampled change also gets a second Claude pass in a fresh
-subagent. Then the ledger can tell the value of a
-second pass from the value of a second model.
+**Gemini reviews each pull request, and a script picks the second Claude pass.**
+With Gemini on, `review_ledger.py gate` sends each change to Gemini, so the
+ledger gets enough records to judge the value of a second model. Of the changes
+with no risk area, it picks the share `SAMPLE_RATE` for a second Claude pass in a
+fresh subagent, by a hash of the repository, the pull request, and the commit.
+So the rate does not depend on the model, and the ledger can compare a second
+pass with a second model. A rerun keeps the risk areas of the earlier runs, so
+one commit gets the same answer while the opt-in stays the same. After Gemini
+ran on a commit, the gate prints `done`, so a repeat review does not spend the
+quota again.
+
+**The ledger shows a step that the model skipped.** The model runs the gate,
+names the risk areas, and records the results, so it can forget a step. The
+model names the areas because the plugin serves many repositories, and no list of
+paths fits each one. Each
+pass records a status, so a pass with no findings differs from a pass that never
+ran. `status` refuses a count of findings that the ledger does not hold. `report`
+counts each pass that a gate called for and that left no record.
 
 **A held-out case judges each guide change.** If a case shows a gap and the
 guide changes to close it, that case cannot show that the change works in other

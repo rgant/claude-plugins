@@ -2,7 +2,8 @@
 """Run `review_ledger.py` as a review runs it, against a ledger in a temporary folder.
 
 The gate must print `off` until the user turns Gemini on, decide the same way for one commit, send
-each risky change to Gemini, and pick about `SAMPLE_RATE` of the other changes. `add` and `outcome`
+each change to Gemini, and pick about `SAMPLE_RATE` of the changes that are not risky for a second
+Claude pass. `add` and `outcome`
 must refuse an id that the ledger does not hold. The report must count a confirmed finding as
 unique only when no confirmed finding from another source links to it, and it must skip a line that
 does not parse.
@@ -27,6 +28,9 @@ SPEC = importlib.util.spec_from_file_location("review_ledger", SCRIPT)
 assert SPEC and SPEC.loader
 LEDGER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LEDGER)
+
+
+GEMINI_RAN = ("--source", "gemini", "--result", "ran", "--findings", "0")
 
 
 def check(condition: bool, message: str) -> None:
@@ -68,7 +72,9 @@ def test_gate(data: Path) -> None:
     check(off.stdout.strip() == "off" and records(data)[-1]["reason"] == "off", f"Gemini runs while it is off: {off.stdout!r}")
 
     # After Gemini ran on a commit, a repeat review of that commit does not spend the quota again.
-    ledger(data, "status", *REVIEW, "--gemini", "ran")
+    ledger(data, "status", *REVIEW, "--source", "claude-first", "--result", "ran", "--findings", "0")
+    check(ledger(data, "gate", *REVIEW) == "risk", "a Claude pass counts as a Gemini run")
+    ledger(data, "status", *REVIEW, *GEMINI_RAN)
     check(ledger(data, "gate", *REVIEW, "--risk", "database") == "done", "a commit that Gemini reviewed gets Gemini again")
     # The reruns print `off` and `done`, so the review counts by the gate that decided.
     check(json.loads(ledger(data, "report", "--json"))["gate"] == {"risk": 1}, "a rerun changes the gate count")
@@ -76,7 +82,7 @@ def test_gate(data: Path) -> None:
 
     sha = "f00d" * 10
     keys = {LEDGER.sampled(f"acme/app#{n}@{sha}"): n for n in range(50)}
-    for picked, word in ((True, "sample"), (False, "none")):
+    for picked, word in ((True, "sample"), (False, "gemini")):
         args = ("gate", "--repo", "acme/app", "--pr", str(keys[picked]), "--sha", sha)
         check(ledger(data, *args) == word, f"a key that sampled() gives {picked} does not print {word}")
         check(ledger(data, *args) == word, "one commit gets two answers")
@@ -101,7 +107,7 @@ def test_report(data: Path) -> None:
     unposted = ledger(data, "add", *REVIEW, "--source", "claude-first", "--finding", "No outcome", "--verdict", "confirmed")
     ledger(data, "outcome", "--id", first, "--posted", "yes")
     ledger(data, "outcome", "--id", alone, "--posted", "no")
-    ledger(data, "status", *REVIEW, "--gemini", "failed", "--detail", "quota")
+    ledger(data, "status", *REVIEW, "--source", "gemini", "--result", "failed", "--detail", "quota")
     with (data / "review-ledger.jsonl").open("a", encoding="utf-8") as file:
         file.write("not json\n")
 
@@ -114,9 +120,31 @@ def test_report(data: Path) -> None:
     # A skipped `outcome` step must show, or the report would read as zero drops.
     check(sources["claude-first"]["no_outcome"] == 1, f"{unposted} has no outcome: {sources['claude-first']}")
     check(sources["gemini"]["no_outcome"] == 1, f"gemini: {sources['gemini']}")
-    check(report["gemini_status"] == {"failed": 1}, f"status: {report['gemini_status']}")
+    check(report["passes"]["gemini"] == {"failed": 1}, f"passes: {report['passes']}")
     check(report["bad_lines"] == 1, f"bad lines: {report['bad_lines']}")
     check("gemini" in ledger(data, "report"), "the text report does not name the sources")
+
+
+def test_linked_findings(data: Path) -> None:
+    def add(source: str, verdict: str = "confirmed", same_as: str = "") -> str:
+        link = ("--same-as", same_as) if same_as else ()
+        return ledger(data, "add", *REVIEW, "--source", source, "--finding", "A", "--verdict", verdict, *link)
+
+    def unique() -> dict[str, int]:
+        sources = json.loads(ledger(data, "report", "--json"))["sources"]
+        return {source: counts["unique"] for source, counts in sources.items()}
+
+    # The last finding links to a finding of its own source, and only the chain reaches `claude-first`.
+    second = add("claude-second", same_as=add("claude-first"))
+    add("claude-second", same_as=second)
+    check(unique() == {"claude-first": 0, "claude-second": 0, "gemini": 0}, f"a chain leaves a unique finding: {unique()}")
+    # A rejected finding still says which defect it repeats.
+    add("gemini", same_as=add("claude-second", "rejected", add("claude-first")))
+    check(unique() == {"claude-first": 0, "claude-second": 0, "gemini": 0}, f"a rejected link breaks a chain: {unique()}")
+    # One source that repeats itself, and a source that only rejected the defect, are no second source.
+    add("gemini", same_as=add("gemini"))
+    add("claude-second", "rejected", add("claude-first"))
+    check(unique() == {"claude-first": 1, "claude-second": 0, "gemini": 2}, f"one source counts as two: {unique()}")
 
 
 def test_unknown_id(data: Path) -> None:
@@ -129,20 +157,69 @@ def test_unknown_id(data: Path) -> None:
     check(len(records(data)) == 1, f"a refused command wrote a record: {records(data)}")
 
 
-def test_missing_gemini(data: Path) -> None:
-    """A gate that called for Gemini with no status record after it is a Gemini run that never happened."""
+def missing(data: Path) -> dict[str, int]:
+    return json.loads(ledger(data, "report", "--json"))["missing"]
+
+
+def test_missing_passes(data: Path) -> None:
+    """A gate that called for a pass with no record after it is a pass that never happened."""
     ledger(data, "gate", *REVIEW, "--risk", "iam")
-    check(json.loads(ledger(data, "report", "--json"))["gemini_missing"] == 1, "a skipped Gemini run does not show")
+    check(missing(data) == {"claude-first": 1, "claude-second": 0, "gemini": 1}, f"a skipped pass does not show: {missing(data)}")
     run(data, "gate", *REVIEW, gemini=False)
-    check(json.loads(ledger(data, "report", "--json"))["gemini_missing"] == 1, "a later gate hides a skipped Gemini run")
-    ledger(data, "status", *REVIEW, "--gemini", "ran")
-    check(json.loads(ledger(data, "report", "--json"))["gemini_missing"] == 0, "a Gemini run counts as missing")
+    check(missing(data)["gemini"] == 1, "a later gate hides a skipped Gemini run")
+    ledger(data, "status", *REVIEW, *GEMINI_RAN)
+    check(missing(data) == {"claude-first": 1, "claude-second": 0, "gemini": 0}, f"a Gemini run counts as missing: {missing(data)}")
 
     # A status record from before the gate does not cover the gate.
     path = data / "review-ledger.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     path.write_text("".join(json.dumps(row | {"at": f"2026-01-0{i + 1}T00:00:00+00:00"}) + "\n" for i, row in enumerate(rows[::-1])))
-    check(json.loads(ledger(data, "report", "--json"))["gemini_missing"] == 1, "a status before the gate covers it")
+    check(missing(data)["gemini"] == 1, "a status before the gate covers it")
+
+
+def test_gate_without_passes(data: Path) -> None:
+    """A report counts no pass for an early gate record, which names no passes and asked for no status."""
+    early = {"at": "2026-01-01T00:00:00+00:00", "kind": "gate", "review": "r", "reason": "sample", "risks": []}
+    (data / "review-ledger.jsonl").write_text(json.dumps(early) + "\n", encoding="utf-8")
+    check(missing(data) == {"claude-first": 0, "claude-second": 0, "gemini": 0}, f"an early gate: {missing(data)}")
+
+
+def test_missing_second_pass(data: Path) -> None:
+    sha = "f00d" * 10
+    number = next(n for n in range(50) if LEDGER.sampled(f"acme/app#{n}@{sha}"))
+    review = ("--repo", "acme/app", "--pr", str(number), "--sha", sha)
+    ledger(data, "gate", *review)
+    ledger(data, "add", *review, "--source", "claude-first", "--finding", "A", "--verdict", "confirmed")
+    check(missing(data) == {"claude-first": 0, "claude-second": 1, "gemini": 1}, f"after one finding: {missing(data)}")
+    # A clean second pass leaves no finding, so only its status shows that it ran.
+    ledger(data, "status", *review, "--source", "claude-second", "--result", "ran", "--findings", "0")
+    check(missing(data) == {"claude-first": 0, "claude-second": 0, "gemini": 1}, f"a clean pass counts as missing: {missing(data)}")
+
+
+def test_status(data: Path) -> None:
+    short = run(data, "status", *REVIEW, "--source", "gemini", "--result", "ran", "--findings", "1")
+    message = "the ledger holds 0 findings of gemini since the last gate, not 1. Record each one with `add` first.\n"
+    check((short.returncode, short.stderr) == (1, message), f"an unrecorded finding: exit {short.returncode}, {short.stderr!r}")
+    negative = run(data, "status", *REVIEW, "--source", "gemini", "--result", "ran", "--findings", "-1")
+    check(negative.stderr == message.replace("not 1", "not -1"), f"a negative count: {negative.stderr!r}")
+    for args in (("--result", "ran"), ("--result", "failed", "--findings", "0")):
+        done = run(data, "status", *REVIEW, "--source", "gemini", *args)
+        check(done.stderr == "give --findings with the result ran, and only then\n", f"{args}: {done.stderr!r}")
+    ledger(data, "add", *REVIEW, "--source", "gemini", "--finding", "A", "--verdict", "rejected")
+    # Two calls for one run count once.
+    for _ in range(2):
+        ledger(data, "status", *REVIEW, "--source", "gemini", "--result", "ran", "--findings", "1", "--model", "Gemini X")
+    # A second review of the commit starts with a gate, so a finding of the first does not cover it.
+    ledger(data, "gate", *REVIEW, "--risk", "iam")
+    repeat = run(data, "status", *REVIEW, "--source", "gemini", "--result", "ran", "--findings", "1")
+    check((repeat.returncode, repeat.stderr) == (1, message), f"an old finding covers a new one: {repeat.stderr!r}")
+    old = {"at": "2026-01-01T00:00:00+00:00", "kind": "status", "review": "r", "gemini": "failed", "detail": ""}
+    with (data / "review-ledger.jsonl").open("a", encoding="utf-8") as file:
+        file.write(json.dumps(old) + "\n")
+    report = json.loads(ledger(data, "report", "--json"))
+    check(report["passes"]["gemini"] == {"ran": 1, "failed": 1}, f"passes: {report['passes']}")
+    check(report["gemini_models"] == {"Gemini X": 1}, f"models: {report['gemini_models']}")
+    check(report["bad_lines"] == 0, "an early status record does not parse")
 
 
 def test_guide_names(_data: Path) -> None:
@@ -151,7 +228,7 @@ def test_guide_names(_data: Path) -> None:
     step_one = section.partition("\n1. ")[2].partition("\n2. ")[0]
     risks = tuple(re.findall(r"^ {3}- `([a-z-]+)`", step_one, flags=re.MULTILINE))
     check(risks == LEDGER.RISKS, f"the guide lists the risk areas {risks}, the script {LEDGER.RISKS}")
-    for names in (LEDGER.SOURCES, LEDGER.VERDICTS, LEDGER.GEMINI_STATUS, (LEDGER.OPT_IN,)):
+    for names in (LEDGER.SOURCES, LEDGER.VERDICTS, LEDGER.RESULTS, (LEDGER.OPT_IN,)):
         missing = [name for name in names if f"`{name}" not in section]
         check(not missing, f"the guide does not name {missing}")
 
@@ -213,8 +290,12 @@ def main() -> None:
     tests = (
         test_gate,
         test_report,
+        test_linked_findings,
         test_unknown_id,
-        test_missing_gemini,
+        test_missing_passes,
+        test_gate_without_passes,
+        test_missing_second_pass,
+        test_status,
         test_guide_names,
         test_review_key,
         test_damaged_ledger,

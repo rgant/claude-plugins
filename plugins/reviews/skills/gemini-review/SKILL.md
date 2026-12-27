@@ -1,6 +1,6 @@
 ---
 name: gemini-review
-description: Use when the user asks for a Gemini review or a second opinion from Gemini, or a review "with agy" or "with Antigravity", or when the ledger gate of a pull request review prints `risk` or `sample`. It reviews uncommitted changes, the commits of a pull request, files, folders, or a design or plan document. Read-only. Never use it in any other case, because each run spends the user's small Gemini quota.
+description: Use when the user asks for a Gemini review or a second opinion from Gemini, or a review "with agy" or "with Antigravity", or when the ledger gate of a pull request review prints `risk`, `gemini` or `sample`. It reviews uncommitted changes, the commits of a pull request, files, folders, or a design or plan document. Read-only. Never use it in any other case, because each run sends code to Google and spends the user's Gemini quota.
 ---
 
 # Gemini review
@@ -28,27 +28,39 @@ ${CLAUDE_PLUGIN_ROOT}/skills/gemini-review/scripts/agy-review.sh --focus "check 
   when the user asks for it, because the working tree can hold large work in
   progress.
 - Give `--focus` when the user named a concern.
-- Give `--effort low` or `--effort medium` unless the user asks for a deep
-  review. Thinking tokens are most of the quota cost.
-- The last stdout line is the run folder. Read `review.md` in it.
-- If the script exits 2, the review is incomplete. Tell the user and quote the
-  stderr line. Do not run it again without the user's approval.
-- If the script reports denied reads, the reviewer wanted a file it did not get.
-  Tell the user which review areas lack context.
-- If the script exits 3, the input is over `--max-bytes`. Do not raise the
-  limit on your own. If the user asked for the review, tell the user the size
-  and ask for a smaller target.
-- If the ledger gate picked this pull request review, do not run the script
-  again after a failure. Record each run with `ledger status`, as the
-  "Second opinion" section of the review checks says. Exit 0 is `ran`, exit 3 is
-  `skipped-size`, and any other exit is `failed`. Then go on with the review.
+- Give `--model` or `--effort` only when the user names one. The script uses the
+  model in the user's agy settings.
+
+## Read the result
+
+The last stdout line is the run folder. If the script exits 0, read `review.md`
+in it. After any other exit, `review.md` can be empty because Gemini never
+finished, so never report "no findings".
+
+| Exit | Meaning | Tell the user | Ledger result |
+| --- | --- | --- | --- |
+| 0 | The review is complete. | The report below. | `ran` |
+| 1 | The input or the setup is wrong. | The stderr line. | `failed` |
+| 2 | The review is incomplete. | The stderr line. | `failed` |
+| 3 | The input is over `--max-bytes`. | The size. Ask for a smaller target. | `skipped-size` |
+| 4 | The Gemini quota is low, or it ran out during the review. | The stderr lines, with the percent left or the reset time. | `skipped-quota` |
+
+- After a failure, do not run the script again without the user's approval. Do
+  not raise `--max-bytes` on your own.
+- If the ledger gate picked this review, do not ask. Record the result with
+  `ledger status`, as the "Second opinion" section of the review checks says.
+  Then go on with the review.
+- If the script says that the repo changed during the review, compare the two
+  state files that it names. Tell the user what changed. Do not undo it.
+- If the script says that the reviewer tried to edit files, tell the user which
+  files. agy refused each edit.
 
 ## Check each finding
 
-The reviewer saw copies in a throwaway folder. Its paths are relative to that
-folder, which matches the repo root. For each finding:
+The reviewer read the real repo, and its paths are relative to the repo root.
+For each finding:
 
-1. Read the cited lines in the real repo.
+1. Read the cited lines.
 2. Confirm the quoted code exists there.
 3. Trace the failure it claims. If code or a test can settle it, run it.
 4. Classify it: **confirmed**, **rejected** (give the reason in one sentence),
@@ -60,5 +72,6 @@ Do not fix anything. The user decides what to change.
 
 Lead with the count of confirmed findings. List the confirmed findings, ranked
 by severity, with `file:line` and the fix. Then list the rejected and unverified
-findings in one line each. Name the run folder, so the user can read the raw
+findings in one line each. If the review has a 'Missing context' heading, name
+the files under it. Name the run folder, so the user can read the raw
 review.

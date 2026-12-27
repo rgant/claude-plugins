@@ -1,29 +1,63 @@
 # Tests
 
-These rules add to the Code section of `../standards.md`.
+These rules add to the Code section of `../standards.md`. The sections for Python
+and TypeScript apply the rules above them to one language.
 
 - Test doubles, in preference order: no double > fake > stub > spy > mock.
-  Assert on behavior and state, not call sequences or implementation details.
-  Mock only boundaries you do not own. In Python, use `patch` or `MagicMock` for
-  a third-party SDK. In React, use MSW for an API call, a real provider over a
-  mocked context, and `vi.fn()` for a callback prop. Three or more doubles means
-  the production code needs a refactor first.
-  - A double must match the real thing it stands in for: the same names,
-    signatures, and return types. If a double drifts from the real one, fix the
-    double. Never cast, silence, or loosen a type to pass a drifted double. A
-    change to a real class includes the check of its doubles. A cast, a silence,
-    or a loosened type at the place a test passes a double is evidence of drift.
-    A test review reports each one, and an existing one too, with the drifted
-    signature as the cause.
-- Do not write a test that asserts a config value against a copy of itself. A
-  person who changes the value on purpose edits the test in the same commit,
-  so a pass tells little. If a config gap can recur, fix the structure. A test
-  that compares two real sources is fine, such as a config file against the
-  code constant that reads it.
+  Assert on behavior and state, not on call sequences. Mock only boundaries you
+  do not own. If a test needs three or more doubles, refactor the production
+  code first.
+  - A double must match the names, signatures, and return types of the real
+    thing. If you change either one, compare them and fix each drift in the
+    double. Never cast, silence, or loosen a type to pass a double, because that
+    hides drift. In a review, report each such place, an existing one too, with
+    the drifted signature as the cause.
+- Do not assert a config value against a copy of itself. If a config gap can
+  recur, fix the structure. A test that compares two real sources is fine, such
+  as a config file against the code constant that reads it.
+- Write each expected value as a literal from a requirement, a docstring, a
+  spec, or a hand calculation. A value that comes from the code, or from a copy
+  of its logic, passes when the code is wrong. If the code is the only source,
+  say so in a comment. Two cases need no comment: an error message that our own
+  code writes, and a snapshot or replay test whose docstring says that it
+  records the current output.
+- An error test must fail on a different error of the same type, and on a wrong
+  value in the message.
+  - For an exception or a printed error line, match from the start of the
+    message. Match all of a short message. For a long one, stop after the fault
+    and each value that matters.
+  - Leave out advice, background, a list copied from a constant, and text that a
+    library writes, unless the test is about it. Keep an ending that states the
+    condition of the data, such as "No row changed.".
+  - Elsewhere, such as in an HTTP response, match the part that only this error
+    contains, with each value that matters. If no such part exists, match the
+    whole message.
+  - A test of one property, such as a secret that must not appear, can check
+    only that property. Do not lengthen a fragment that is already sufficient.
 - Judge lost coverage by whole-suite fault detection, not by the line coverage
   of one file. Before you recommend a test for a path, inject a fault there and
-  run the whole suite. If another test catches the fault, the change removed
-  duplicate coverage, and no new test is needed.
-- In pytest, request a fixture that a test needs only for its side effect with
-  `@pytest.mark.usefixtures`, or with a module `pytestmark`. Do not add an
-  unused parameter and silence the linter on it.
+  run the whole suite. If another test catches the fault, no new test is needed.
+
+## Python
+
+- Give each mock of a third-party SDK a spec, because a mock without one accepts
+  any call: `patch(target, autospec=True)`. To put in a fake function, add
+  `side_effect=fake`.
+- Give each `pytest.raises` a raw-string `match=` that starts with `^`, and ends
+  with `$` for a whole message. For a message in a variable, use
+  `f"^{re.escape(message)}$"`. The pattern must include a note from
+  `add_note()`. For a multi-line message from a dependency, match the first line
+  with `(?m)\A` and `$`, and assert the structured fields.
+- If the code must pass an error through unchanged, use
+  `check=lambda raised: raised is error`. If you cannot predict the whole
+  message, use `check=` on the part that you can predict.
+- Request a fixture that a test needs only for its side effect with
+  `@pytest.mark.usefixtures` or a module `pytestmark`, not with an unused
+  parameter.
+
+## TypeScript
+
+- In React, use MSW for an API call, a real provider over a mocked context, and
+  `vi.fn()` for a callback prop.
+- In Vitest, use `toThrow(/^message$/u)`, without the `$` for a long message.
+  `toThrow()` passes for any error, and `toThrow("text")` matches a substring.

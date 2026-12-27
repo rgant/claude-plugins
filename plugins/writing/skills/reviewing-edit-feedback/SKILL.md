@@ -8,8 +8,8 @@ description: Use when the user asks for a writing review, a feedback review, or 
 ## Overview
 
 The store holds pairs of a draft that Claude wrote and the text that the user sent. A pair comes
-from a Slack or Teams message, a PR description, or a ticket description. This skill turns the
-corrections that repeat into proposed changes to the writing rules.
+from a Slack or Teams message, or from a PR or issue description. This skill turns the corrections
+that repeat into proposed changes to the writing rules.
 
 **Core principle: one edit is a data point, and a repeated correction is a rule.**
 
@@ -40,9 +40,8 @@ to turn on "Learn from your edits" for the `writing` plugin in `/config`.
 
 Run each step as its own command, in order. While a record is pending, `done` refuses to run.
 
-1. Run `extract --fetch`. It adds the new pairs and fetches the finals of merged PRs and of
-   tickets older than 7 days. Report each `skipped`, `unreadable`, and `fetch failed` line to the
-   user. If no such line appears, say so in one line.
+1. Run `extract --fetch`. It adds the new pairs and fetches the finals of merged or closed PRs
+   and issues. Report each `skipped`, `unreadable`, and `fetch failed` line to the user. If no such line appears, say so in one line.
 2. Read all of `${CLAUDE_PLUGIN_ROOT}/standards.md`,
    `${CLAUDE_PLUGIN_ROOT}/guides/writing-for-people.md` and
    `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. You classify against these rules, so read them

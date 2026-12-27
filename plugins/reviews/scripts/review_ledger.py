@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """Decide when a PR review gets a Gemini pass, and record what each review pass finds.
 
-Gemini reviews only when the user sets `REVIEWS_GEMINI=on`, because each Gemini review sends the
-changed files and the repository rules to Google. With it on, a risky change always gets Gemini. Of
-the other changes, the gate picks the share `SAMPLE_RATE` from a seed that the commit sets. A rerun
-on one commit keeps the risk areas of the earlier runs, so the answer stays the same while the
+Gemini reviews only when the user sets `REVIEWS_GEMINI=on`, because each Gemini review sends code of
+the repository to Google. With it on, Gemini reviews each pull request. The gate also picks the share
+`SAMPLE_RATE` of the changes that are not risky for a second Claude pass, from a seed that the commit
+sets. The ledger can then compare the value of a second pass with the value of a second model. A
+rerun on one commit keeps the risk areas of the earlier runs, so the answer stays the same while the
 opt-in does. After Gemini ran on a commit, the gate prints `done`, so a repeat review does not spend
-the quota again. The gate prints its reason, because the guide runs a second Claude pass only for a
-sampled change.
+the quota again.
 
 The ledger is JSON Lines in the data folder of the plugin. `gate`, `add`, `outcome` and `status`
 each append one record and never rewrite the file. An append first ends a cut last line, so an
 interrupted write loses only its own record. Each command holds a lock file while it runs, so two
-commands that run at once cannot take one finding id. `report` only reads. It shows, for each
-source, how many findings it confirmed and how many no other source found. That count is the measure
-of what a second pass or a second model adds.
+commands that run at once cannot take one finding id.
+
+Each review pass records a `status`, so a pass that found nothing differs from a pass that never ran.
+A pass that ran gives its count of findings, and `status` refuses a count over the findings that the
+ledger holds since the last gate of the review, so a finding that nobody recorded shows at once.
+
+`report` only reads. It shows, for each source, how many findings it confirmed and how many no other
+source found. That count is the measure of what a second pass or a second model adds. It also shows
+the last result of each pass, and each pass that a gate called for and that left no record.
 
 Run: uv run --no-project --quiet --python ">=3.14" review_ledger.py <command> --help
 """
@@ -33,29 +39,37 @@ from datetime import UTC, date, datetime, time
 from pathlib import Path
 from typing import TypedDict
 
+# The share of the changes with no risk area that also get a second Claude pass.
 SAMPLE_RATE = 0.25
 OPT_IN = "REVIEWS_GEMINI"
 RISKS = ("database", "iam", "auth", "secrets", "security")
 SOURCES = ("claude-first", "claude-second", "gemini")
 VERDICTS = ("confirmed", "rejected", "unverified")
-GEMINI_STATUS = ("ran", "failed", "skipped-size")
-# Gemini runs when the gate prints one of these reasons.
-GEMINI_REASONS = frozenset({"risk", "sample"})
+RESULTS = ("ran", "failed", "skipped-size", "skipped-quota")
+# The passes that each word of the gate calls for.
+PASSES = {
+    "off": ("claude-first",),
+    "done": ("claude-first",),
+    "gemini": ("claude-first", "gemini"),
+    "risk": ("claude-first", "gemini"),
+    "sample": SOURCES,
+}
 FALLBACK_DATA = Path.home() / ".claude" / "plugins" / "data" / "reviews-rgant"
 # The fields that each kind of record needs. A record without them counts as a bad line.
 REQUIRED = {
     "gate": ("at", "review", "reason"),
     "finding": ("at", "review", "id", "source", "verdict"),
     "outcome": ("at", "id", "posted"),
-    "status": ("at", "review", "gemini"),
+    "status": ("at", "review", "source", "result"),
 }
 
 
 class Summary(TypedDict):
     sources: dict[str, dict[str, int]]
     gate: dict[str, int]
-    gemini_status: dict[str, int]
-    gemini_missing: int
+    passes: dict[str, dict[str, int]]
+    missing: dict[str, int]
+    gemini_models: dict[str, int]
     bad_lines: int
 
 
@@ -115,6 +129,9 @@ def read_ledger() -> tuple[list[dict[str, object]], int]:
             bad += 1
             continue
         kind = row.get("kind") if isinstance(row, dict) else None
+        # An early status record holds the result of a Gemini run in the field `gemini`.
+        if kind == "status" and "gemini" in row:
+            row = {"source": "gemini", "result": row["gemini"], **row}
         if isinstance(kind, str) and kind in REQUIRED and all(key in row for key in REQUIRED[kind]):
             rows.append(row)
         else:
@@ -144,13 +161,13 @@ def gate(args: argparse.Namespace) -> str:
     risks = sorted(set(args.risk or []).union(*(set(r) for r in earlier if isinstance(r, list))))
     if not gemini_on():
         reason = "off"
-    elif any(row["kind"] == "status" and row["review"] == key and row["gemini"] == "ran" for row in rows):
+    elif any(row["kind"] == "status" and row["review"] == key and (row["source"], row["result"]) == ("gemini", "ran") for row in rows):
         reason = "done"
     elif risks:
         reason = "risk"
     else:
-        reason = "sample" if sampled(key) else "none"
-    append({"kind": "gate", "review": key, "reason": reason, "risks": risks})
+        reason = "sample" if sampled(key) else "gemini"
+    append({"kind": "gate", "review": key, "reason": reason, "risks": risks, "passes": PASSES[reason]})
     return reason
 
 
@@ -186,24 +203,82 @@ def outcome(args: argparse.Namespace) -> str:
 
 
 def status(args: argparse.Namespace) -> str:
-    append({"kind": "status", "review": review_key(args), "gemini": args.gemini, "detail": args.detail or ""})
+    key = review_key(args)
+    if (args.result == "ran") != (args.findings is not None):
+        sys.exit("give --findings with the result ran, and only then")
+    if args.findings is not None:
+        # Each review of a commit starts with a gate, so a finding before the last gate is from an
+        # earlier review.
+        held = 0
+        for row in read_ledger()[0]:
+            if row.get("review") != key:
+                continue
+            if row["kind"] == "gate":
+                held = 0
+            elif row["kind"] == "finding" and row["source"] == args.source:
+                held += 1
+        if not 0 <= args.findings <= held:
+            sys.exit(
+                f"the ledger holds {held} findings of {args.source} since the last gate, not {args.findings}. "
+                "Record each one with `add` first."
+            )
+    append(
+        {
+            "kind": "status",
+            "review": key,
+            "source": args.source,
+            "result": args.result,
+            "findings": args.findings,
+            "model": args.model or "",
+            "detail": args.detail or "",
+        }
+    )
     return ""
+
+
+def missing_passes(rows: list[dict[str, object]]) -> dict[str, int]:
+    """Count, for each source, the reviews whose last gate that called for it has no record of it after.
+
+    A gate record names the passes that it called for. A gate with no such field asked for no status
+    records, so it counts no pass as missing. A finding proves that a Claude pass ran, so it counts as
+    a record. A Gemini run always needs a status, because its script can fail after a partial review.
+    The order of the records decides, not their times, because two records can share a second.
+    """
+    called: dict[tuple[str, str], bool] = {}
+    for row in rows:
+        review = str(row.get("review", ""))
+        if row["kind"] == "gate":
+            passes = row.get("passes")
+            for source in passes if isinstance(passes, list) else ():
+                called[review, str(source)] = True
+        elif row["kind"] == "status" or (row["kind"] == "finding" and row["source"] != "gemini"):
+            called[review, str(row["source"])] = False
+    return {source: sum(1 for (_, name), waits in called.items() if name == source and waits) for source in SOURCES}
+
+
+def shared_ids(findings: list[dict[str, object]]) -> set[str]:
+    """Return the confirmed findings that another source also confirmed.
+
+    A `same_as` link names one defect, whatever the verdict or the source of the finding that holds it.
+    So findings that a chain of links joins are one defect, as when C repeats B and B repeats A.
+    """
+    groups = {str(row["id"]): {str(row["id"])} for row in findings}
+    for row in findings:
+        mine, other = groups[str(row["id"])], groups.get(str(row.get("same_as") or ""))
+        if other is not None and other is not mine:
+            mine |= other
+            groups.update(dict.fromkeys(other, mine))
+    confirmed = {str(row["id"]): str(row["source"]) for row in findings if row["verdict"] == "confirmed"}
+    return {key for key in confirmed if len({confirmed[member] for member in groups[key] if member in confirmed}) > 1}
 
 
 def summarize(since: date | None) -> Summary:
     rows, bad = read_ledger()
     every_finding = [row for row in rows if row["kind"] == "finding"]
-    by_id = {str(row["id"]): row for row in every_finding}
     posted = {str(row["id"]): bool(row["posted"]) for row in rows if row["kind"] == "outcome"}
 
-    # Two confirmed findings from different sources that a `same_as` link joins are one defect, so
-    # neither is unique. The links come from the whole ledger, because a link can point at a
-    # record from before `since`.
-    shared: set[str] = set()
-    for row in every_finding:
-        other = by_id.get(str(row.get("same_as") or ""))
-        if other and row["verdict"] == "confirmed" and other["verdict"] == "confirmed" and other["source"] != row["source"]:
-            shared.update({str(row["id"]), str(other["id"])})
+    # The links come from the whole ledger, because a link can point at a record from before `since`.
+    shared = shared_ids(every_finding)
 
     if since:
         # `at` is UTC, and the user gives a local date, so the cut is local midnight in UTC.
@@ -214,9 +289,9 @@ def summarize(since: date | None) -> Summary:
     # last gate that decided, and a review with no such gate counts by its last gate.
     gates = {str(row["review"]): str(row["reason"]) for row in rows if row["kind"] == "gate"}
     gates |= {str(row["review"]): str(row["reason"]) for row in rows if row["kind"] == "gate" and row["reason"] not in {"done", "off"}}
-    # A Gemini run is missing when the last gate that called for one has no status record after it.
-    called = {str(row["review"]): str(row["at"]) for row in rows if row["kind"] == "gate" and row["reason"] in GEMINI_REASONS}
-    last_status = {str(row["review"]): str(row["at"]) for row in rows if row["kind"] == "status"}
+    # A repeated `status` call for one pass must not count twice, so only the last one counts.
+    last = {(str(row["review"]), str(row["source"])): row for row in rows if row["kind"] == "status"}
+    gemini_ran = [row for (_, source), row in last.items() if source == "gemini" and row["result"] == "ran"]
 
     sources: dict[str, Counter[str]] = {source: Counter() for source in SOURCES}
     for row in findings:
@@ -231,8 +306,9 @@ def summarize(since: date | None) -> Summary:
             source: {name: counts[name] for name in (*VERDICTS, "unique", "dropped", "no_outcome")} for source, counts in sources.items()
         },
         "gate": dict(Counter(gates.values())),
-        "gemini_status": dict(Counter(str(row["gemini"]) for row in rows if row["kind"] == "status")),
-        "gemini_missing": sum(1 for key, at in called.items() if last_status.get(key, "") < at),
+        "passes": {source: dict(Counter(str(row["result"]) for (_, name), row in last.items() if name == source)) for source in SOURCES},
+        "missing": missing_passes(rows),
+        "gemini_models": dict(Counter(str(row.get("model") or "not recorded") for row in gemini_ran)),
         "bad_lines": bad,
     }
 
@@ -246,8 +322,9 @@ def report(args: argparse.Namespace) -> str:
     for source, counts in summary["sources"].items():
         lines.append(f"{source:<15}" + "  ".join(f"{counts[name]:>10}" for name in columns))
     lines.append(f"gate reasons: {summary['gate']}")
-    lines.append(f"gemini status: {summary['gemini_status']}")
-    lines.append(f"gates that printed gemini with no status record: {summary['gemini_missing']}")
+    lines.append(f"last result of each pass: {summary['passes']}")
+    lines.append(f"passes that a gate called for, with no record: {summary['missing']}")
+    lines.append(f"models of the Gemini runs: {summary['gemini_models']}")
     lines.append(f"lines that do not parse: {summary['bad_lines']}")
     return "\n".join(lines)
 
@@ -262,7 +339,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    command = commands.add_parser("gate", help="print the reason: risk or sample runs Gemini, none, off or done does not")
+    command = commands.add_parser("gate", help="print the reason: risk, sample or gemini runs Gemini, off or done does not")
     review_args(command)
     command.add_argument("--risk", action="append", choices=RISKS)
     command.set_defaults(run=gate)
@@ -280,9 +357,12 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--posted", required=True, choices=("yes", "no"))
     command.set_defaults(run=outcome)
 
-    command = commands.add_parser("status", help="record the result of one agy run")
+    command = commands.add_parser("status", help="record the result of one review pass")
     review_args(command)
-    command.add_argument("--gemini", required=True, choices=GEMINI_STATUS)
+    command.add_argument("--source", required=True, choices=SOURCES)
+    command.add_argument("--result", required=True, choices=RESULTS)
+    command.add_argument("--findings", type=int, help="the count of findings that the pass gave, for the result ran")
+    command.add_argument("--model", help="the model that agy-review.sh printed")
     command.add_argument("--detail")
     command.set_defaults(run=status)
 

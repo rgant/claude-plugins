@@ -8,20 +8,11 @@ writing skill loads them, and the reminder points at each one. Claude
 Opus 5 follows a short restatement near the end of a long prompt better than an early statement
 alone. See the Opus 5 prompting guide, section "Response length and verbosity".
 
-The `SENT>` line asks the user to paste back the text that they sent, which the feedback loop
-stores. So the line appears only when the user turns on the `feedback_loop` option. If
-`lib/feedback_loop.py` is missing or does not parse, the line stays out and the rest of the reminder
-still prints, because the standards matter on every turn.
-
 Keep this text short. It costs tokens on every turn.
 """
 
 import json
 import os
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
 REMINDER = (
     "<writing_standards>\n"
@@ -32,29 +23,16 @@ REMINDER = (
     "between people can use contractions, `should`, progressive, and present perfect.\n"
     "Match the length of a document to the task. Do not pad.\n"
     "Lead the final message with the outcome.\n"
-    "{paste_back}"
     "Read {standards} and {people} before you write a document or a PR description. "
     "For a larger explanation, read {full}.\n"
     "</writing_standards>"
 )
-PASTE_BACK_LINE = "End a Slack or Teams draft with: Paste the sent version after SENT> so the writing review can learn.\n"
 
 PLUGIN_ROOT = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
 STANDARDS = os.path.join(PLUGIN_ROOT, "standards.md")
 PEOPLE = os.path.join(PLUGIN_ROOT, "guides", "writing-for-people.md")
 CORE = os.path.join(PLUGIN_ROOT, "guides", "explanations-core.md")
 FULL = os.path.join(PLUGIN_ROOT, "guides", "explanations.md")
-
-
-def loop_on() -> bool:
-    # The standards matter on every turn, so any fault in the library turns the loop line off and
-    # leaves the rest of the reminder.
-    try:
-        from feedback_loop import enabled
-
-        return enabled()
-    except Exception:
-        return False
 
 
 def main() -> None:
@@ -68,7 +46,6 @@ def main() -> None:
                         people=PEOPLE,
                         core=CORE,
                         full=FULL,
-                        paste_back=PASTE_BACK_LINE if loop_on() else "",
                     ),
                 },
             }

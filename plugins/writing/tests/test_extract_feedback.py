@@ -13,13 +13,11 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "skills" / "reviewing-edit-feedback"))
 import extract_feedback  # noqa: E402
-from extract_feedback import PASTE_BACK  # noqa: E402
 from feedback_store import Store  # noqa: E402
 
 
@@ -95,7 +93,7 @@ SENT_TEXT = "The parser reads the manifest first."
 
 
 def draft_inside_a_quote(folder: Path) -> bool:
-    reply = f"Here is the draft.\n\n> {DRAFT}\n>\n> It runs at startup.\n\nI added a note to the file.\n\n{PASTE_BACK}"
+    reply = f"Here is the draft.\n\n> {DRAFT}\n>\n> It runs at startup.\n\nI added a note to the file."
     Session(folder).assistant(reply).user(f"SENT> {SENT_TEXT}\n\nIt runs at startup.").write()
     run(folder, "extract")
     found = records(folder)
@@ -103,21 +101,46 @@ def draft_inside_a_quote(folder: Path) -> bool:
 
 
 def draft_inside_a_fence(folder: Path) -> bool:
-    reply = f"Here is the draft:\n\n```\n{DRAFT}\n```\n\nI left out the mention.\n\n{PASTE_BACK}"
+    reply = f"Here is the draft:\n\n```\n{DRAFT}\n```\n\nI left out the mention."
     Session(folder).assistant(reply).user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     found = records(folder)
     return len(found) == 1 and found[0].draft == DRAFT
 
 
-def unlike_final_is_reported(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("SENT> Sounds good, book a call for Tuesday.").write()
+def paste_back_line_leaves_the_draft(folder: Path) -> bool:
+    line = "Paste the sent version after SENT> so the writing review can learn."
+    session = Session(folder).assistant(f"{DRAFT}\n\n*{line}*\n").user(f"SENT> {DRAFT}")
+    session.assistant(f"{DRAFT}\n\n{line}").user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    # The unchanged send gives no record.
+    return [(record.draft, record.final) for record in records(folder)] == [(DRAFT, SENT_TEXT)]
+
+
+def paste_back_line_leaves_a_quoted_draft(folder: Path) -> bool:
+    line = "Paste the sent version after SENT> so the writing review can learn."
+    quoted = f"Here is the draft.\n\n> {DRAFT}\n>\n> {line}\n\nI left out the date."
+    fenced = f"Here is the draft.\n\n```\n{DRAFT}\n\n{line}\n```\n\nI left out the date."
+    Session(folder).assistant(quoted).user(f"SENT> {SENT_TEXT}").assistant(fenced).user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    return [record.draft for record in records(folder)] == [DRAFT, DRAFT]
+
+
+def quoted_text_of_the_user_is_not_a_draft(folder: Path) -> bool:
+    session = Session(folder).user(f"Is this clear?\n\n{DRAFT}").assistant(f"Yes:\n\n> {DRAFT}\n\nSend it.")
+    session.user(f"SENT> {SENT_TEXT}").write()
     _, out = run(folder, "extract")
-    return records(folder) == [] and "not like the draft" in out
+    return records(folder) == [] and out == "skipped: the SENT> text in s1 is not like a reply before it (similarity 0.00)\nadded 0\n"
+
+
+def unlike_final_is_reported(folder: Path) -> bool:
+    Session(folder).assistant(DRAFT).user("SENT> Sounds good, book a call for Tuesday.").write()
+    _, out = run(folder, "extract")
+    return records(folder) == [] and out == "skipped: the SENT> text in s1 is not like a reply before it (similarity 0.00)\nadded 0\n"
 
 
 def pair_from_a_pasted_final(folder: Path) -> bool:
-    Session(folder).assistant(f"First draft.\n\n{PASTE_BACK}").user("Make it shorter.").assistant(f"Short draft.\n\n{PASTE_BACK}").user(
+    Session(folder).assistant("Short first draft.").user("Make it shorter.").assistant("Short draft.").user(
         "SENT> Short sent text."
     ).write()
     run(folder, "extract")
@@ -132,57 +155,74 @@ def pair_from_a_pasted_final(folder: Path) -> bool:
 
 
 def unrelated_reply_between(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Unrelated question?").assistant("Unrelated answer.").user(
-        f"SENT> {SENT_TEXT}"
-    ).write()
+    Session(folder).assistant(DRAFT).user("Unrelated question?").assistant("Unrelated answer.").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     found = records(folder)
     return len(found) == 1 and found[0].draft == DRAFT
 
 
 def final_inside_a_paste_wrapper(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(
-        f'<pasted_content id="ab12">\nSENT> {SENT_TEXT}\n</pasted_content id="ab12">'
-    ).write()
+    Session(folder).assistant(DRAFT).user(f'<pasted_content id="ab12">\nSENT> {SENT_TEXT}\n</pasted_content id="ab12">').write()
     run(folder, "extract")
     found = records(folder)
     return len(found) == 1 and found[0].final == SENT_TEXT
 
 
 def talk_about_the_prefix_is_not_a_final(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Good idea. Use SENT> as the prefix.").write()
+    Session(folder).assistant(DRAFT).user("Good idea. Use SENT> as the prefix.").write()
     run(folder, "extract")
     return records(folder) == []
 
 
-def final_with_no_marked_draft(folder: Path) -> bool:
-    Session(folder).assistant("Unmarked reply.").user(f"SENT> {SENT_TEXT}").write()
+def final_with_no_reply_before_it(folder: Path) -> bool:
+    Session(folder).user(f"SENT> {SENT_TEXT}").write()
+    _, out = run(folder, "extract")
+    return records(folder) == [] and out == "skipped: the SENT> text in s1 is not like a reply before it (similarity 0.00)\nadded 0\n"
+
+
+def closest_reply_is_the_draft(folder: Path) -> bool:
+    session = Session(folder).assistant(DRAFT).user("Name the file.").assistant("The parser reads one file at startup.")
+    session.user("Go back to the first one.").user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
-    return records(folder) == []
+    found = records(folder)
+    return len(found) == 1 and found[0].draft == DRAFT and found[0].requests == ["Name the file.", "Go back to the first one."]
+
+
+def later_of_two_equal_replies_is_the_draft(folder: Path) -> bool:
+    Session(folder).assistant(DRAFT).user("Again.").assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    return [record.id for record in records(folder)] == ["s1:s1-u2"]
+
+
+def draft_before_the_previous_final_is_out(folder: Path) -> bool:
+    session = Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").assistant("Noted.")
+    session.user(f"SENT> {SENT_TEXT} Then it stops.").write()
+    _, out = run(folder, "extract")
+    return len(records(folder)) == 1 and out == "skipped: the SENT> text in s1 is not like a reply before it (similarity 0.00)\nadded 1\n"
 
 
 def unchanged_final(folder: Path) -> bool:
-    Session(folder).assistant(f"Same   text.\n\n{PASTE_BACK}").user("SENT> Same text.").write()
+    Session(folder).assistant("Same   text.").user("SENT> Same text.").write()
     run(folder, "extract")
     return records(folder) == []
 
 
 def meta_record_is_not_a_request(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user("Caveat text.", isMeta=True).user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user("Caveat text.", isMeta=True).user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     found = records(folder)
     return len(found) == 1 and found[0].requests == []
 
 
 def unknown_record_type(folder: Path) -> bool:
-    session = Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").raw('{"type": "mode", "mode": "x"}').raw("not json")
+    session = Session(folder).assistant(DRAFT).raw('{"type": "mode", "mode": "x"}').raw("not json")
     session.user(f"SENT> {SENT_TEXT}").write()
     code, _ = run(folder, "extract")
     return code == 0 and len(records(folder)) == 1
 
 
 def subagent_transcript_skipped(folder: Path) -> bool:
-    session = Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}")
+    session = Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}")
     session.write(folder / "projects" / "proj" / "s1" / "subagents" / "agent-a.jsonl")
     run(folder, "extract")
     return records(folder) == []
@@ -199,14 +239,14 @@ def unreadable_file(folder: Path) -> bool:
 
 
 def second_run_adds_nothing(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
     _, first = run(folder, "extract")
     _, second = run(folder, "extract")
     return "added 1" in first and "added 0" in second
 
 
 def pending_lists_unclassified(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     _, out = run(folder, "pending")
     lines = [json.loads(line) for line in out.splitlines()]
@@ -214,8 +254,8 @@ def pending_lists_unclassified(folder: Path) -> bool:
 
 
 def classify_then_labels(folder: Path) -> bool:
-    session = Session(folder).assistant(f"The first note.\n\n{PASTE_BACK}").user("SENT> The first note, sent.")
-    session.assistant(f"The second note.\n\n{PASTE_BACK}").user("SENT> The second note, sent.").write()
+    session = Session(folder).assistant("The first note.").user("SENT> The first note, sent.")
+    session.assistant("The second note.").user("SENT> The second note, sent.").write()
     run(folder, "extract")
     for record in records(folder):
         run(folder, "classify", record.id, "wrong-rule", "drop-hedges")
@@ -230,7 +270,7 @@ def done_writes_the_state(folder: Path) -> bool:
 
 
 def done_refuses_while_pending(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
     run(folder, "extract")
     code, out = run(folder, "done")
     return code == 1 and "pending" in out and not (folder / "store" / "state.json").exists()
@@ -249,24 +289,10 @@ def projects_dir_follows_config(folder: Path) -> bool:
 
 
 PR_URL = "https://github.com/o/r/pull/7"
-TICKET_TOOL = {
-    "name": "tickets",
-    "command": r"tickets\.py (?:create|edit)\b",
-    "body_flag": "--description-file",
-    "key_in_command": r"edit (PROJ-\d+)",
-    "key_in_result": r"created (PROJ-\d+)",
-    "view": ["./tickets.py", "view", "{key}"],
-    "field": "fields.description",
-}
 
 
 def pr_create(body: str) -> str:
     return f"gh pr create --title t --body \"$(cat <<'EOF'\n{body}\nEOF\n)\""
-
-
-def write_tickets(folder: Path) -> None:
-    (folder / "store").mkdir(parents=True, exist_ok=True)
-    (folder / "store" / "tickets.json").write_text(json.dumps([TICKET_TOOL]), encoding="utf-8")
 
 
 def pr_create_pair(folder: Path) -> bool:
@@ -347,128 +373,42 @@ def first_draft_wins(folder: Path) -> bool:
     return len(found) == 1 and found[0].draft == "First body." and found[0].requests == ["Name the parser."]
 
 
-def ticket_create_pair(folder: Path) -> bool:
-    write_tickets(folder)
-    body = folder / "ticket.md"
-    session = Session(folder).tool("Write", {"file_path": str(body), "content": "Ticket body."}, "ok")
-    session.bash(f"./tickets.py create --summary s --description-file {body}", "created PROJ-1\n").write()
-    run(folder, "extract")
-    found = records(folder)
-    return len(found) == 1 and found[0].kind == "ticket" and found[0].target == "PROJ-1" and found[0].tool == "tickets"
-
-
-def ticket_edit_with_no_description(folder: Path) -> bool:
-    write_tickets(folder)
-    Session(folder).bash("./tickets.py edit PROJ-1 --parent PROJ-2", "ok\n").write()
-    _, out = run(folder, "extract")
-    return records(folder) == [] and "skipped" not in out
-
-
-def no_ticket_tools(folder: Path) -> bool:
-    body = folder / "ticket.md"
-    session = Session(folder).tool("Write", {"file_path": str(body), "content": "Ticket body."}, "ok")
-    session.bash(f"./tickets.py create --summary s --description-file {body}", "created PROJ-1\n").write()
-    run(folder, "extract")
-    return records(folder) == []
-
-
-def fetch(folder: Path, output: str | Exception, now: datetime) -> list[str]:
+def fetch(folder: Path, output: str | Exception) -> list[str]:
     def runner(command: list[str], cwd: str | None) -> str:
         if isinstance(output, Exception):
             raise output
         return output
 
     store = Store(folder / "store")
-    return extract_feedback.fetch_finals(store, extract_feedback.load_ticket_tools(folder / "store"), runner, now)
-
-
-NOW = datetime(2026, 11, 3, tzinfo=UTC)
+    return extract_feedback.fetch_finals(store, runner)
 
 
 def open_pr_waits(folder: Path) -> bool:
     Session(folder).bash(pr_create("Body."), f"{PR_URL}\n").write()
     run(folder, "extract")
-    fetch(folder, json.dumps({"body": "Edited body.", "state": "OPEN"}), NOW)
+    fetch(folder, json.dumps({"body": "Edited body.", "state": "OPEN"}))
     return records(folder)[0].final == ""
 
 
 def merged_pr_fills(folder: Path) -> bool:
     Session(folder).bash(pr_create("Body."), f"{PR_URL}\n").write()
     run(folder, "extract")
-    fetch(folder, json.dumps({"body": "Edited body.", "state": "MERGED"}), NOW)
+    fetch(folder, json.dumps({"body": "Edited body.", "state": "MERGED"}))
     return records(folder)[0].final == "Edited body."
 
 
-def young_ticket_waits(folder: Path) -> bool:
-    write_tickets(folder)
-    body = folder / "ticket.md"
-    session = Session(folder).tool("Write", {"file_path": str(body), "content": "Ticket body."}, "ok")
-    session.bash(f"./tickets.py create --summary s --description-file {body}", "created PROJ-1\n").write()
-    (folder / "repo").mkdir()
+def fetch_failure_gives_the_reason(folder: Path) -> bool:
+    Session(folder).bash(pr_create("Body."), f"{PR_URL}\n").write()
     run(folder, "extract")
-    adf = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Edited ticket."}]}]}
-    view = json.dumps({"fields": {"description": adf}})
-    fetch(folder, view, NOW)
-    young = records(folder)[0].final
-    fetch(folder, view, datetime(2026, 11, 9, tzinfo=UTC))
-    return young == "" and records(folder)[0].final == "Edited ticket."
+    error = subprocess.CalledProcessError(1, ["gh"], stderr="usage\nExport TOKEN in this shell.\n")
+    return fetch(folder, error) == [f"fetch failed for {PR_URL}: Export TOKEN in this shell."]
 
 
 def fetch_failure(folder: Path) -> bool:
     Session(folder).bash(pr_create("Body."), f"{PR_URL}\n").write()
     run(folder, "extract")
-    lines = fetch(folder, subprocess.CalledProcessError(1, ["gh"]), NOW)
+    lines = fetch(folder, subprocess.CalledProcessError(1, ["gh"]))
     return len(lines) == 1 and records(folder)[0].final == ""
-
-
-TICKET_MARKDOWN = (
-    "## Scope\n\nThe **parser** reads `manifest.json` first, through `__init__`.\n\n- One step.\n- Two steps.\n\n```sh\nmake test\n```\n"
-)
-
-
-def adf_text(text: str) -> dict[str, object]:
-    return {"type": "text", "text": text}
-
-
-def adf_paragraph(*runs: dict[str, object]) -> dict[str, object]:
-    return {"type": "paragraph", "content": list(runs)}
-
-
-TICKET_ADF = {
-    "type": "doc",
-    "content": [
-        {"type": "heading", "attrs": {"level": 2}, "content": [adf_text("Scope")]},
-        adf_paragraph(
-            adf_text("The "),
-            {"type": "text", "text": "parser", "marks": [{"type": "strong"}]},
-            adf_text(" reads "),
-            {"type": "text", "text": "manifest.json", "marks": [{"type": "code"}]},
-            adf_text(" first, through "),
-            {"type": "text", "text": "__init__", "marks": [{"type": "code"}]},
-            adf_text("."),
-        ),
-        {
-            "type": "bulletList",
-            "content": [
-                {"type": "listItem", "content": [adf_paragraph(adf_text("One step."))]},
-                {"type": "listItem", "content": [adf_paragraph(adf_text("Two steps."))]},
-            ],
-        },
-        {"type": "codeBlock", "attrs": {"language": "sh"}, "content": [adf_text("make test")]},
-    ],
-}
-
-
-def unchanged_ticket_is_not_pending(folder: Path) -> bool:
-    write_tickets(folder)
-    body = folder / "ticket.md"
-    session = Session(folder).tool("Write", {"file_path": str(body), "content": TICKET_MARKDOWN}, "ok")
-    session.bash(f"./tickets.py create --summary s --description-file {body}", "created PROJ-1\n").write()
-    (folder / "repo").mkdir()
-    run(folder, "extract")
-    fetch(folder, json.dumps({"fields": {"description": TICKET_ADF}}), datetime(2026, 11, 9, tzinfo=UTC))
-    _, out = run(folder, "pending")
-    return records(folder)[0].final != "" and out.strip() == ""
 
 
 def body_file_edited_after_a_denied_call(folder: Path) -> bool:
@@ -492,8 +432,17 @@ def first_draft_by_time_across_transcripts(folder: Path) -> bool:
     return len(found) == 1 and found[0].draft == "First body."
 
 
+def record_with_a_tool_field_is_read(folder: Path) -> bool:
+    """A stored record can carry the field `tool`. A reader that refused it would lose the record."""
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    path = folder / "store" / "records.jsonl"
+    path.write_text(json.dumps(json.loads(path.read_text(encoding="utf-8")) | {"tool": ""}) + "\n", encoding="utf-8")
+    return [record.final for record in records(folder)] == [SENT_TEXT]
+
+
 def torn_last_line_is_skipped(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
     (folder / "store").mkdir(parents=True)
     (folder / "store" / "records.jsonl").write_text('{"id": "torn', encoding="utf-8")
     code, _ = run(folder, "extract")
@@ -515,24 +464,11 @@ def harness_records_are_not_requests(folder: Path) -> bool:
 
 
 def invalid_utf8_transcript_is_reported(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n{PASTE_BACK}").user(f"SENT> {SENT_TEXT}").write()
+    Session(folder).assistant(DRAFT).user(f"SENT> {SENT_TEXT}").write()
     bad = folder / "projects" / "proj" / "a-bad.jsonl"
     bad.write_bytes(b"\xff\xfe not text\n")
     code, out = run(folder, "extract")
     return code == 0 and str(bad) in out and len(records(folder)) == 1
-
-
-def quoted_paste_back_is_not_a_draft(folder: Path) -> bool:
-    Session(folder).assistant(f"The reminder line reads: {PASTE_BACK} It marks the draft.").user(f"SENT> {SENT_TEXT}").write()
-    run(folder, "extract")
-    return records(folder) == []
-
-
-def paste_back_with_emphasis_marks_the_draft(folder: Path) -> bool:
-    Session(folder).assistant(f"{DRAFT}\n\n*{PASTE_BACK}*\n").user(f"SENT> {SENT_TEXT}").write()
-    run(folder, "extract")
-    found = records(folder)
-    return len(found) == 1 and found[0].draft == DRAFT
 
 
 def body_of_another_statement_is_not_a_draft(folder: Path) -> bool:
@@ -623,7 +559,7 @@ def jira_link_lines_leave_the_final(folder: Path) -> bool:
     Session(folder).bash(pr_create("Body for [PROJ-1]."), f"{PR_URL}\n").write()
     run(folder, "extract")
     edited = "Body for [PROJ-1].\n\n[PROJ-1]: https://example.atlassian.net/browse/PROJ-1?atlOrigin=abc"
-    fetch(folder, json.dumps({"body": edited, "state": "MERGED"}), NOW)
+    fetch(folder, json.dumps({"body": edited, "state": "MERGED"}))
     return records(folder)[0].final == "Body for [PROJ-1]."
 
 
@@ -638,6 +574,9 @@ def short_flag_inside_an_option_value(folder: Path) -> bool:
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("draft inside a quote", draft_inside_a_quote),
     ("draft inside a fence", draft_inside_a_fence),
+    ("paste-back line leaves the draft", paste_back_line_leaves_the_draft),
+    ("paste-back line leaves a quoted draft", paste_back_line_leaves_a_quoted_draft),
+    ("quoted text of the user is not a draft", quoted_text_of_the_user_is_not_a_draft),
     ("unlike final is reported", unlike_final_is_reported),
     ("body of another statement is not a draft", body_of_another_statement_is_not_a_draft),
     ("body file from a cat heredoc", body_file_from_a_cat_heredoc),
@@ -651,12 +590,10 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("cd into a quoted path with a space", cd_into_a_quoted_path_with_a_space),
     ("skip prints once", skip_prints_once),
     ("invalid utf-8 transcript is reported", invalid_utf8_transcript_is_reported),
-    ("quoted paste-back is not a draft", quoted_paste_back_is_not_a_draft),
-    ("paste-back with emphasis marks the draft", paste_back_with_emphasis_marks_the_draft),
     ("short flag inside an option value", short_flag_inside_an_option_value),
-    ("unchanged ticket is not pending", unchanged_ticket_is_not_pending),
     ("body file edited after a denied call", body_file_edited_after_a_denied_call),
     ("first draft by time across transcripts", first_draft_by_time_across_transcripts),
+    ("record with a tool field is read", record_with_a_tool_field_is_read),
     ("torn last line is skipped", torn_last_line_is_skipped),
     ("harness records are not requests", harness_records_are_not_requests),
     ("pr create pair", pr_create_pair),
@@ -669,18 +606,18 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("list result pair", list_result_pair),
     ("comment skipped", comment_skipped),
     ("first draft wins", first_draft_wins),
-    ("ticket create pair", ticket_create_pair),
-    ("ticket edit with no description", ticket_edit_with_no_description),
-    ("no ticket tools", no_ticket_tools),
     ("open pr waits", open_pr_waits),
     ("merged pr fills", merged_pr_fills),
-    ("young ticket waits", young_ticket_waits),
+    ("fetch failure gives the reason", fetch_failure_gives_the_reason),
     ("fetch failure", fetch_failure),
     ("pair from a pasted final", pair_from_a_pasted_final),
     ("unrelated reply between", unrelated_reply_between),
     ("final inside a paste wrapper", final_inside_a_paste_wrapper),
     ("talk about the prefix is not a final", talk_about_the_prefix_is_not_a_final),
-    ("final with no marked draft", final_with_no_marked_draft),
+    ("final with no reply before it", final_with_no_reply_before_it),
+    ("closest reply is the draft", closest_reply_is_the_draft),
+    ("later of two equal replies is the draft", later_of_two_equal_replies_is_the_draft),
+    ("draft before the previous final is out", draft_before_the_previous_final_is_out),
     ("unchanged final", unchanged_final),
     ("meta record is not a request", meta_record_is_not_a_request),
     ("unknown record type", unknown_record_type),

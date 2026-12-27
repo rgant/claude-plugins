@@ -66,16 +66,12 @@ fact or a wrong reason.
 ## Second opinion
 
 This section applies when the user asks for a review of a GitHub pull request.
-Gemini reviews a change only if the user sets `REVIEWS_GEMINI=on`, because each
-Gemini review sends the changed files and the repository rules to Google. With
-it on, a script picks the changes for Gemini at a fixed rate, so the choice
-does not depend on the model. A ledger records each finding, so a later report
-can show what each pass adds. The report also counts each gate that called for
-Gemini with no status record after it, so a skipped Gemini run shows. The
-command above this guide runs the ledger. The steps call it `ledger`.
+Gemini reviews a change only if the user sets `REVIEWS_GEMINI=on`. A ledger
+records what each pass finds.
 
-In the steps, `<review>` means `--repo <owner/name> --pr <n> --sha <hash>`.
-`<hash>` is the full 40-character hash of the head commit.
+In the steps, `ledger` is the command above this guide. `<review>` means
+`--repo <owner/name> --pr <n> --sha <hash>`, with the full 40-character hash of
+the head commit.
 
 1. Find the risk areas that the change touches:
    - `database`: a schema or a migration
@@ -85,16 +81,15 @@ In the steps, `<review>` means `--repo <owner/name> --pr <n> --sha <hash>`.
    - `security`: a security control
 2. Before the review, run `ledger gate <review>` once. Add `--risk <area>` for
    each area from step 1. The gate prints one word:
-   - `risk` or `sample`: Gemini reviews the change.
-   - `none`: the sample did not pick the change.
+   - `risk` or `gemini`: Gemini reviews the change.
+   - `sample`: Gemini and a second Claude pass review the change.
    - `off`: the user did not turn Gemini on.
    - `done`: Gemini already reviewed this commit.
 
-   Whatever the gate prints, record the findings and the outcomes with steps 5
-   to 10.
-3. If the gate prints `risk` or `sample`, run the `gemini-review` skill from
-   the pull request worktree. Give it `--base origin/<base branch>` and
-   `--effort medium`.
+   Whatever the gate prints, record the findings, the results and the outcomes
+   with steps 5 to 10.
+3. If the gate prints `risk`, `gemini`, or `sample`, run the `gemini-review`
+   skill from the pull request worktree. Give it `--base origin/<base branch>`.
 4. If the gate prints `sample`, also run a second Claude pass. Give it to a
    fresh subagent with the worktree path and the diff. Do not send it the
    first findings.
@@ -108,9 +103,17 @@ In the steps, `<review>` means `--repo <owner/name> --pr <n> --sha <hash>`.
    text. The text must not hold a line that is only the delimiter.
 7. If a finding repeats a finding of another pass, record the other finding
    first. Then add `--same-as <id>` with the id that the first record printed.
-8. After each agy run, run `ledger status <review> --gemini <result>`.
-   `<result>` is `ran`, `failed`, or `skipped-size`. For a fault, add the
-   stderr line as `--detail`.
+8. After you record the findings of a pass, run
+   `ledger status <review> --source <source> --result <result>`. Run it for each
+   pass, a pass with no findings included. `<result>` is `ran`, `failed`,
+   `skipped-size`, or `skipped-quota`.
+   - For `ran`, add `--findings <n>`, the count of findings that the pass gave.
+     The command refuses a count over the findings of that pass that you recorded
+     since the gate.
+   - For Gemini, add the model that `agy-review.sh` printed as `--model`.
+   - For a fault, add the stderr line as `--detail`.
 9. A Gemini fault never stops the review. Post the findings of the Claude passes.
+   If the Gemini result is not `ran`, tell the user first that Gemini did not review the
+   change. Give the reason from stderr. Never report that run as "no findings".
 10. When the review posts, run `ledger outcome --id <id> --posted yes` or `no`
     for each confirmed finding.

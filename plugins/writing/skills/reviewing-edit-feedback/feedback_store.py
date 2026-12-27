@@ -23,11 +23,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-KINDS = frozenset({"message", "pr", "ticket"})
+KINDS = frozenset({"message", "pr"})
 CAUSES = frozenset({"wrong-rule", "broken-rule", "wrong-fact", "final-error", "taste"})
-# An edit of a PR or a ticket in a later session is not a new first draft, so the store keeps one
-# record for each target of these kinds.
-TARGETED = frozenset({"pr", "ticket"})
 WHITESPACE = re.compile(r"\s+")
 
 
@@ -44,8 +41,6 @@ class Record:
     final: str
     requests: list[str] = field(default_factory=list)
     target: str = ""
-    # The name of the ticket tool in `tickets.json` that made a `ticket` record.
-    tool: str = ""
 
     @staticmethod
     def make_id(session: str, draft_uuid: str) -> str:
@@ -77,6 +72,9 @@ class Store:
         for line in _raw_lines(self._records):
             try:
                 value = json.loads(line)
+                # A record can carry the field `tool`, which has no use.
+                if isinstance(value, dict):
+                    value.pop("tool", None)
                 records.append(Record(**value))
             except ValueError, TypeError:
                 raw.append(line)
@@ -103,15 +101,17 @@ class Store:
     def _add(self, records: list[Record]) -> int:
         held = self.records()
         ids = {record.id for record in held}
-        targets = {record.target for record in held if record.kind in TARGETED}
+        # An edit of a PR in a later session is not a new first draft, so the store keeps one record
+        # for each PR.
+        targets = {record.target for record in held if record.kind == "pr"}
         new: list[Record] = []
         for record in records:
             if record.kind not in KINDS:
                 raise ValueError(f"unknown kind: {record.kind}")
-            if record.id in ids or (record.kind in TARGETED and record.target in targets):
+            if record.id in ids or (record.kind == "pr" and record.target in targets):
                 continue
             ids.add(record.id)
-            if record.kind in TARGETED:
+            if record.kind == "pr":
                 targets.add(record.target)
             new.append(record)
         if new:

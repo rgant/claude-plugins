@@ -13,8 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks" / "feedback-reminder-hook.py"
-sys.path.insert(0, str(ROOT / "skills" / "reviewing-edit-feedback"))
-from extract_feedback import PASTE_BACK  # noqa: E402
 
 SKILL = "writing:reviewing-edit-feedback"
 OPTION = "CLAUDE_PLUGIN_OPTION_FEEDBACK_LOOP"
@@ -96,7 +94,7 @@ def daily_extraction(folder: Path) -> bool:
             "uuid": "a1",
             "timestamp": "2026-11-01T10:00:00Z",
             "cwd": "/w",
-            "message": {"content": [{"type": "text", "text": f"The parser reads the manifest.\n\n{PASTE_BACK}"}]},
+            "message": {"content": [{"type": "text", "text": "The parser reads the manifest."}]},
         },
         {
             "type": "user",

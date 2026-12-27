@@ -95,9 +95,11 @@ with the text that the user sent. The user's own quick messages can carry
 spelling and punctuation errors that Claude must not copy, so they are not a
 source.
 
-**The feedback loop covers messages, PR descriptions, and ticket
-descriptions.** A commit message is out, because its main reader is a model. A
-PR comment, a review, and a ticket comment are out too. Docs and code comments
+**The feedback loop covers messages, and the descriptions of PRs and GitHub
+issues.** A commit message is out, because its main reader is a model. A PR
+comment and a review are out too. A Jira or Asana ticket is out, because each
+project would need its own script and login, and the user reviews the text before
+Claude publishes it. Docs and code comments
 wait for a later build, because an `Edit` holds only a fragment of a file, and
 that source carries the fewest edits.
 
@@ -110,11 +112,10 @@ the store even if the user skips reviews. The hook runs on startup and on resume
 only, because a reminder after `/clear` or a compaction would interrupt work in
 progress.
 
-**A PR or a ticket keeps its first draft.** The user asks Claude for each later
+**A PR or an issue keeps its first draft.** The user asks Claude for each later
 edit, so the requests between the first draft and the last edit are the
-feedback. A PR final waits until the PR is merged or closed, because the user
-can still edit an open PR. A ticket final waits 7 days, because a ticket has no
-state that marks the end of its edits.
+feedback. A final waits until the PR is merged or closed, or the issue is closed, because
+the user can still edit an open one.
 
 **A rule change needs more than one record with the same correction label.**
 One edit can be taste or a slip, and a rule for each edit would make the guides
@@ -130,20 +131,15 @@ drafts into proposed rule changes.
    `/config` shows no such row, run `/reload-plugins` first. The extraction
    starts at the next session start. The first extraction also reads each
    transcript that Claude Code still keeps.
-2. When Claude drafts a Slack or Teams message, paste the version you send back
-   into the session after `SENT>`.
+2. If you make a significant edit to a Slack or Teams draft, paste the version
+   you sent into the same session after `SENT>`. This step is optional. The
+   extraction pairs the text with the reply that is most like it.
 3. When the session-start reminder says a review is due, run
    `/writing:reviewing-edit-feedback`.
 4. Approve or decline each proposal that the review shows.
 
 The store is `${CLAUDE_PLUGIN_DATA}/feedback`. It holds messages to coworkers
 and text from client repositories, so it never enters a repository.
-
-A ticket script belongs to its project, so the store holds a `tickets.json`
-that describes each one. `TicketTool` in
-[skills/reviewing-edit-feedback/extract_feedback.py](skills/reviewing-edit-feedback/extract_feedback.py)
-names the fields of each entry. If `tickets.json` is absent, the review skips
-tickets.
 
 Warning: copy the store before you uninstall the plugin. By default, an
 uninstall deletes the plugin data, and the store goes with it

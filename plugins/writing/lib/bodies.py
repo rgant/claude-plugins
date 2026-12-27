@@ -3,9 +3,6 @@
 `ste-gh-body-hook.py` checks these bodies before a command runs, and the extractor of the
 reviewing-edit-feedback skill reads them from a transcript. A Python module name cannot hold a
 hyphen, so this shared code lives here, not in the hook.
-
-Jira returns a ticket description as Atlassian Document Format. `decode_jira` reads the text nodes
-out of the ADF tree for the extractor, and skips a `codeBlock`, because code is not prose.
 """
 
 import json
@@ -50,9 +47,6 @@ BODY_FILE = re.compile(r"--body-file(?:=|\s+)" + FILE_VALUE)
 # `body` of each inline comment. `-` reads standard input, which the hook cannot see.
 INPUT_FILE = re.compile(r"--input(?:=|\s+)" + FILE_VALUE)
 API_FIELD = re.compile(r"(?:-f|-F|--field|--raw-field)(?:=|\s+)body=(\"[^\"]*\"|'[^']*'|\S+)")
-
-# ADF nodes that hold one block of prose. Every other container recurses.
-ADF_BLOCKS = frozenset({"paragraph", "heading"})
 
 TABLE_ROW = re.compile(r"^\s*\|.*$", re.MULTILINE)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -122,57 +116,6 @@ def input_bodies(raw: str) -> list[str]:
     if isinstance(comments, list):
         found += [entry.get("body") for entry in comments if isinstance(entry, dict)]
     return [value for value in found if isinstance(value, str)]
-
-
-def adf_blocks(node: object, lines: list[str]) -> None:
-    """Append one line per prose block found in an ADF tree."""
-    if isinstance(node, list):
-        for entry in node:
-            adf_blocks(entry, lines)
-        return
-    if not isinstance(node, dict):
-        return
-    kind = node.get("type")
-    if kind == "codeBlock":
-        return
-    if kind in ADF_BLOCKS:
-        parts: list[str] = []
-        adf_runs(node.get("content"), parts)
-        joined = "".join(parts).strip()
-        if joined:
-            lines.append(joined)
-        return
-    adf_blocks(node.get("content"), lines)
-
-
-def adf_runs(node: object, parts: list[str]) -> None:
-    """Append the text of every text node under one prose block."""
-    if isinstance(node, list):
-        for entry in node:
-            adf_runs(entry, parts)
-        return
-    if not isinstance(node, dict):
-        return
-    if node.get("type") == "text":
-        value = node.get("text")
-        if isinstance(value, str):
-            parts.append(value)
-        return
-    adf_runs(node.get("content"), parts)
-
-
-def decode_jira(raw: str) -> str:
-    """Return the prose of an ADF value, such as a ticket description. Text that is not JSON passes through."""
-    stripped = raw.strip()
-    if not stripped.startswith(("{", "[")):
-        return raw
-    try:
-        data = json.loads(stripped)
-    except ValueError:
-        return raw
-    lines: list[str] = []
-    adf_blocks(data, lines)
-    return "\n\n".join(lines)
 
 
 def collect_bodies(command: str) -> list[str]:

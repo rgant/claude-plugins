@@ -83,6 +83,10 @@ description, an issue or a ticket, a README, a design document, or a plan.
   `the post explains why the cache misses`. Write `I'd skip it for now`, not
   `I'd skip it`. A flat claim makes the writer vouch for a source that the
   writer did not check.
+- In a chat message, link each PR number and ticket key where the message names
+  it, and add no bare URL. Write
+  `I moved the rest to [AB-12](https://example.com/AB-12)`. If the message asks
+  a person to act, open with their @mention, as in `@Sam Lee, please deploy`.
 - One word, one meaning, for the whole document. Pick one of `check`, `verify`,
   or `confirm`. Then use no other word for it.
 - Code, identifiers, commands, file paths, and quoted errors stay exact. In a
