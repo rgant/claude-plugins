@@ -15,7 +15,7 @@ not judge your own sentences by eye.
 
 **REQUIRED SUB-SKILL:** `writing:simple-english` holds the 53 STE rules. Load it
 to fix a finding in a procedure. To fix a finding in an explanation, read
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. For a commit message, a PR title, or a PR
+`${CLAUDE_PLUGIN_ROOT}/guides/explanations-core.md`. For a commit message, a PR title, or a PR
 description, load `writing:commit-message` instead.
 
 ## The gate
@@ -63,26 +63,10 @@ started", or under a sub-heading of one, is a procedure too. So is a sentence
 in a warning. A sub-heading such as "Design" or "How it works" ends the
 procedure for its section. Every other sentence is an explanation.
 
-A procedure keeps every strict limit. In an explanation, these rules report in
-the `READ AND JUDGE` group and do not fail the run:
-
-- `LENGTH-READ`: a sentence over 25 words. If it carries one line of reasoning,
-  keep it whole. If it holds separate facts, split it. In a procedure, `LENGTH`
-  fails a sentence over 20 words.
-- `MODAL-READ`: `would`, `could`, or `might`. `would` and `could` state a case
-  that is not real, and `might` states an uncertain outcome. If the sentence
-  states a real case, write the fact, or write `can` for what is possible. In a
-  procedure, `MODAL` fails each of these words.
-- `EM-DASH-READ`: an em dash. If the dash joins separate facts, split the
-  sentence. In a procedure, `EM-DASH` fails it.
-
-These rules fail the run in a procedure and in an explanation:
-
-- `MODAL` for `should` or `may`.
-- `SEMICOLON`, `CONTRACTION`, `PRESENT-PERFECT`, `ING-VERB`, `AND-OR`, `LATIN`,
-  and `SLOP`.
-- The structural checks `TRIPLE`, `NOT-JUST`, `REVERSAL`, `FILLER`, and
-  `ANNOUNCE`.
+A procedure keeps every strict limit. "The checks" in
+`${CLAUDE_PLUGIN_ROOT}/guides/explanations-core.md` lists the rules that fail an
+explanation, and the rules that report in the `READ AND JUDGE` group. If an em
+dash joins separate facts, split the sentence.
 
 `ING-READ` reports in both registers and does not fail the run. It marks an
 "-ing" word after a form of "be", with a bare word after it. The word can be a

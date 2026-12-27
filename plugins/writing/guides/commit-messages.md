@@ -4,8 +4,9 @@ These rules add to `writing-for-people.md` in this directory. The
 `writing:commit-message` skill applies them.
 
 A commit subject and a PR title keep strict STE, as a procedure does. A commit
-body and a PR description are explanations, so they follow `explanations.md` in
-this directory.
+body and a PR description are explanations, so they follow
+`explanations-core.md` in this directory. For a PR description, read
+`explanations.md` too.
 
 - Commit subjects and PR titles name the change in the imperative mood: "if
   applied, this commit will ___". Write "fix the parser", never "fixed" or

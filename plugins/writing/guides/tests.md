@@ -18,8 +18,8 @@ and TypeScript apply the rules above them to one language.
 - Write each expected value as a literal from a requirement, a docstring, a
   spec, or a hand calculation. A value that comes from the code, or from a copy
   of its logic, passes when the code is wrong. If the code is the only source,
-  say so in a comment. Two cases need no comment: an error message that our own
-  code writes, and a snapshot or replay test whose docstring says that it
+  say so in a comment. An error message that our own code writes needs no
+  comment. A snapshot or replay test needs none if its docstring says that it
   records the current output.
 - An error test must fail on a different error of the same type, and on a wrong
   value in the message.

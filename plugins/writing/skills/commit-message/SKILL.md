@@ -33,7 +33,9 @@ before showing it.
 
 Read `${CLAUDE_PLUGIN_ROOT}/guides/writing-for-people.md`.
 Then read `${CLAUDE_PLUGIN_ROOT}/guides/commit-messages.md` and
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. Together they are the authority. The checklist
+`${CLAUDE_PLUGIN_ROOT}/guides/explanations-core.md`. For a PR description, read
+`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` instead of the core. It adds
+examples to the same rules. Together these files are the authority. The checklist
 in step 4 comes from them and can lag an edit. If the checklist and the files
 disagree, the files win.
 

@@ -167,9 +167,14 @@ class Store:
         return {str(line["id"]): (str(line["cause"]), str(line["label"])) for line in _read_lines(self._classified)}
 
 
+def one_line(text: str) -> str:
+    """Return *text* with each run of whitespace collapsed to one space."""
+    return WHITESPACE.sub(" ", text).strip()
+
+
 def same_text(first: str, second: str) -> bool:
-    """Compare two texts with each run of whitespace collapsed to one space."""
-    return WHITESPACE.sub(" ", first).strip() == WHITESPACE.sub(" ", second).strip()
+    """Compare two texts, and ignore a difference in whitespace."""
+    return one_line(first) == one_line(second)
 
 
 def _with_final(record: Record, final: str) -> Record:

@@ -75,8 +75,9 @@ results:
   sandbox gives a shell command no network.
 
 If a later agy release opens a gap, the comparison of the repo state still shows
-a write to a tracked or untracked file. The script never undoes a change, because
-an edit by the user during the run looks the same.
+a write to a tracked or untracked file, but not to a file that Git ignores, such
+as `.env.local`. The script never undoes a change, because an edit by the user
+during the run looks the same.
 
 **agy gets the same trust as Claude Code.** The script adds no limit on what agy
 loads or reads. agy uses the skills and the hooks in `.agents/` of the repo, and

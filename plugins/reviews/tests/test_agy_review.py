@@ -202,6 +202,7 @@ def main() -> None:
         marked = run(tmp, FINDING, "--model", "Gemini Named", "a.py", end="\n\n**REVIEW COMPLETE**\n\n")
         # The word "high-level" alone looks like a rating, and only the missing end line shows the fault.
         early = run(tmp, "I will start by reading the high-level design of the script.", end="")
+        fenced = run(tmp, FINDING, end="\n\n```\nREVIEW COMPLETE\n```\n")
         middle = run(tmp, "I will write REVIEW COMPLETE after the high findings.", end="")
         empty = run(tmp, "I read the review guide and the project rules.")
         timed_out = run(tmp, FINDING, finished_reason="print_timeout")
@@ -290,6 +291,7 @@ def main() -> None:
                 "OTHER" in keyed.keys.split() and not set(GOOGLE_KEYS) & set(keyed.keys.split()),
             ),
             ("an end line in bold exits 0", marked.code == 0),
+            ("an end line in a fence exits 0", fenced.code == 0),
             ("the script names the model", "model: Gemini Named\n" in marked.stderr and "model: Gemini Settings\n" in plain.stderr),
             ("a reply with no end line exits 2", early.code == 2 and "Gemini stopped before it gave a result" in early.stderr),
             ("an end line inside a sentence exits 2", middle.code == 2 and "Gemini stopped before it gave a result" in middle.stderr),

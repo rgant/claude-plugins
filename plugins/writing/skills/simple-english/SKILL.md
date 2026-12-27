@@ -204,8 +204,12 @@ No imperative in descriptive text. Descriptions explain, and procedures
 instruct.
 
 In this plugin, descriptive text is the explanation register, and it follows
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. There, a sentence over 25 words gets a second read. If the
-sentence carries one line of reasoning, it stays whole.
+`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. That guide overrides these rules:
+
+- Rule 6.1: if one fact explains or limits another, join the two with the word
+  that names the relation. Give each unrelated fact its own sentence.
+- Rule 6.3: a sentence over 25 words gets a second read. If it carries one line
+  of reasoning, it stays whole. If it is hard to follow on one read, split it.
 
 ### Section 7 — Safety instructions (Rules 7.1-7.3)
 

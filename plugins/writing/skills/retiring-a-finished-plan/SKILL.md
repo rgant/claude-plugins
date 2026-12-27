@@ -11,9 +11,10 @@ The plan is done. Its job is over.
 
 **Core principle: keep only what the code cannot say.**
 
-Run this at the end of the work, before the plan ages into the backlog. If a
-backlog has already built up, use the `writing:auditing-doc-backlogs` skill
-instead.
+Run this for one plan when its reviews end, before it ages into the backlog. If
+the tree already holds a backlog, use the `writing:auditing-doc-backlogs` skill
+instead. That skill reads this file for the
+steps that retire each plan.
 
 ## The Rule
 

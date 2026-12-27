@@ -28,6 +28,9 @@ RULE_HEADING = re.compile(r"^R(\d)\. ")
 EXAMPLE_ID = re.compile(r"^\*\*(R\d-[A-Z0-9]+)\.\*\*")
 QUOTE = re.compile(r"^> ?")
 FORBIDDEN = ("Review note", "old standard")
+RULE_NAME = re.compile(r"`([A-Z]+(?:-[A-Z]+)*)`")
+# These rules fail only an instruction. In an explanation, `LENGTH-READ` and `EM-DASH-READ` report.
+PROCEDURE_ONLY = {"LENGTH", "EM-DASH"}
 
 # A verbatim public quote can break a rule that the guide's own prose keeps. Each entry maps an
 # example ID to the (rule, detail) pairs that its quote can report.
@@ -121,6 +124,18 @@ def without_quotes(text: str) -> str:
     return "\n".join("" if QUOTE.match(line) else line for line in text.splitlines())
 
 
+def check_names(label: str, text: str) -> None:
+    """Compare the rules that the checks section names with the rules that the gate reports for an explanation."""
+    lines = next((lines for heading, lines in sections(text) if heading == "The checks"), [])
+    hard, _, advisory = "\n".join(lines).partition("these checks are advisory")
+    for kind, part, rules in (
+        ("hard", hard, check_prose.HARD - PROCEDURE_ONLY),
+        ("advisory", advisory, check_prose.ADVISORY),
+    ):
+        named = set(RULE_NAME.findall(part))
+        case(f"{label}: the checks section names each {kind} rule", named == rules, sorted(named ^ rules))
+
+
 def rule_headings(text: str) -> list[str]:
     return [heading for heading, _ in sections(text) if RULE_HEADING.match(heading)]
 
@@ -148,6 +163,9 @@ def main() -> None:
     full = read(FULL)
     check_structure("core", core)
     check_structure("full", full, appendix=APPENDIX)
+
+    check_names("core", core)
+    check_names("full", full)
 
     core_rules = rule_headings(core)
     case("both files hold the same rules in the same order", bool(core_rules) and core_rules == rule_headings(full), core_rules)

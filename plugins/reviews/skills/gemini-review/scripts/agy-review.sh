@@ -4,7 +4,8 @@
 # agy runs in the real repo with the setup of the user, as in a manual run, so the reviewer can follow
 # a change to its callers. A review must not edit, so the settings deny each file edit, and the agy
 # sandbox refuses each write from a shell command. The sandbox allows such a write in the auto agent
-# mode, so the settings below set the default mode. The script also reports a change in the repo.
+# mode, so the settings below set the default mode. The script also reports a change in the repo, but
+# not in a file that Git ignores.
 # A headless run ends with no review when agy needs an approval, so the settings allow or deny each
 # kind of action that a review can use. An MCP tool can write outside the repo, where neither the
 # sandbox nor the report sees it, so the settings deny MCP calls.
@@ -42,11 +43,12 @@ Environment:
 
 Output: the last line on stdout is the run folder. It holds review.md (the
 review text), result.json (the agy result), events.ndjson (each step of the
-run), stderr.txt, settings.json (the permissions), and the target.
+run), stderr.txt, settings.json (the permissions), the target, and
+state-before.txt and state-after.txt (the state of the repo around the run).
 
 Exit status: 0 on a complete review, 2 when agy timed out or failed, 3 when
-the target is over --max-bytes, 4 when the quota is under --min-quota, 1 on a
-usage or input error.
+the target is over --max-bytes, 4 when the quota is under --min-quota or runs
+out during the review, 1 on a usage or input error.
 EOF
 }
 
@@ -318,8 +320,9 @@ if [[ "$reason" == "print_timeout" || "$result_status" != "SUCCESS" ]]; then
 fi
 
 # A complete review rates each finding or says "No findings", and it ends with $end_line. The reviewer
-# can write a rating as "Medium" with no "severity" label, and can put marks such as `**` around the line.
-last_line="$(grep -v '^[[:space:]]*$' "$run_dir/review.md" | tail -n 1 | tr -d '*_`#.[:space:]')" || last_line=""
+# can write a rating as "Medium" with no "severity" label, and can put marks such as `**` or a fence
+# around the line.
+last_line="$(tr -d '*_`#.\r[:blank:]' <"$run_dir/review.md" | grep -v '^$' | tail -n 1)" || last_line=""
 if [[ "$last_line" != "${end_line// /}" ]] || ! grep -qiwE 'severity|high|medium|low|no findings' "$run_dir/review.md"; then
   fail "the review is incomplete. Gemini stopped before it gave a result. review.md holds the partial text."
 fi

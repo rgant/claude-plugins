@@ -15,7 +15,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "lib"))
 from bodies import BODY_FILE, BODY_FLAG, HEREDOC, LINE_CONTINUATION, prepare, unquote  # noqa: E402
-from feedback_store import Record, Store, same_text  # noqa: E402
+from feedback_store import Record, Store, one_line, same_text  # noqa: E402
 
 __all__ = ["Record", "main"]
 
@@ -53,6 +53,8 @@ JIRA_LINK = re.compile(r"^\[[A-Z][A-Z0-9]*-\d+\]:[ \t]*https?://\S*atlOrigin=\S*
 FENCE = re.compile(r"^```[^\n]*\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 RULE_LINE = re.compile(r"^-{3,}[ \t]*$", re.MULTILINE)
 QUOTE_LINE = re.compile(r"^[ \t]*>[ \t]?")
+# A Markdown quote runs to the next blank line, so a lazy continuation line with no mark is part of it.
+QUOTE = re.compile(r"^[ \t]*>[^\n]*(?:\n[ \t]*[^\s][^\n]*)*", re.MULTILINE)
 # Below this similarity, the sent text answers something else, such as a message that the user
 # wrote without a draft. A real edit keeps most of the words of its draft in order, and a different
 # message keeps almost none, so the floor sits far from both.
@@ -127,38 +129,46 @@ def similarity(first: str, second: str) -> float:
     return SequenceMatcher(None, first.split(), second.split(), autojunk=False).ratio()
 
 
-def quoted_regions(text: str) -> Iterator[str]:
-    """Yield the text of each Markdown quote in *text*, with a lazy continuation line included."""
-    region: list[str] = []
-    for line in text.splitlines():
-        if QUOTE_LINE.match(line):
-            region.append(QUOTE_LINE.sub("", line, count=1))
-        elif region and line.strip():
-            region.append(line)
-        elif region:
-            yield "\n".join(region)
-            region = []
-    if region:
-        yield "\n".join(region)
+def unquoted(region: str) -> str:
+    """Return the text of one Markdown quote, with no quote marks and no paste-back line."""
+    return PASTE_BACK.sub("", "\n".join(QUOTE_LINE.sub("", line, count=1) for line in region.splitlines())).strip()
+
+
+def without_quotes_of(reply: str, asked: str) -> str:
+    """Return *reply* without each quote that repeats the text of *asked*.
+
+    A quote inside a fence stays, because the fence holds a draft, and a draft can quote a message
+    that the user pasted.
+    """
+    requests = one_line(asked)
+    fences = [match.span() for match in FENCE.finditer(reply)]
+
+    def keep(match: re.Match[str]) -> str:
+        fenced = any(start <= match.start() < end for start, end in fences)
+        return match.group(0) if fenced or one_line(unquoted(match.group(0))) not in requests else ""
+
+    return QUOTE.sub(keep, reply)
 
 
 def draft_in(reply: str, final: str, asked: str) -> tuple[str, float]:
     """Return the part of *reply* that is most like *final*, and its similarity.
 
-    The candidates are the whole reply, each fenced block, the text between the first and the last
-    `---` line, and each quote. The paste-back line leaves each candidate, not the reply,
-    because a quote or a fence can hold it. *asked* is the text of the earlier requests. If it holds
-    the best candidate, Claude quotes the user's own text, so the reply has no draft.
+    *asked* is the text of the earlier requests. A quote that repeats it is the user's own text, so
+    it leaves the reply first. Any other text that repeats a request can be a draft, because a draft
+    that only cuts words repeats the words that it keeps.
+
+    The candidates are the rest of the reply, each fenced block, the text between the first and the
+    last `---` line, and each quote. The paste-back line leaves each candidate, not the reply,
+    because a quote or a fence can hold it.
     """
-    candidates = [reply, *FENCE.findall(reply), *quoted_regions(reply)]
+    reply = without_quotes_of(reply, asked)
+    candidates = [reply, *FENCE.findall(reply), *(unquoted(match.group(0)) for match in QUOTE.finditer(reply))]
     rules = list(RULE_LINE.finditer(reply))
     if len(rules) >= 2:
         candidates.append(reply[rules[0].end() : rules[-1].start()])
     drafts = [PASTE_BACK.sub("", candidate).strip() for candidate in candidates]
     best = max(drafts, key=lambda draft: similarity(draft, final))
-    if " ".join(best.split()) in " ".join(asked.split()):
-        return "", 0.0
-    return best, similarity(best, final)
+    return best, similarity(best, final) if best else 0.0
 
 
 def message_pairs(events: list[Event]) -> tuple[list[Record], list[Skip]]:

@@ -168,8 +168,8 @@ When you start a reviewer, give it this task: "Find one fact that contradicts
 this hypothesis. Check that each fact the hypothesis rests on is absent from
 the control. Check that the control does not share the fault. Check how each
 fact was gathered." When you
-start `reviews:gemini-review` or `codex-review` on a debugging claim, add the
-same task to its prompt.
+start `reviews:gemini-review` on a debugging claim, add the same task to its
+prompt.
 
 Example: in the latency case, the first theory said that the server loaded its
 certificate on every call. A subagent checked the theory and agreed with it.

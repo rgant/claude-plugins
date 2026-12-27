@@ -2,8 +2,7 @@
 name: the writing whip
 description: >-
   Kill all AI writing tropes and behaviors at the source: generation. Focus on quelling
-  behavior-driven triggers. Load before writing text for a reader outside the session,
-  especially for anything longer than a paragraph, and re-check output against it.
+  behavior-driven triggers. Load after a complete draft exists, and check the draft against it.
   Extremely important for communications, documentation, outbound, and client-facing copy.
 metadata:
   category: writing
@@ -26,7 +25,9 @@ Never put that line in the text for the reader.
 - Stop once the answer is delivered. Do not summarize what you just said, do not
   tie it back to the original ask. EVERRRR.
 - Give the reason the reader needs: why the code or the change is this way.
-  Leave out how you found it, what you tried, and how you verified it.
+  Leave out how you found it, what you tried, and how you verified it. A PR
+  description is the exception: it keeps the evidence for each acceptance
+  criterion.
 - Keep your planning, deliberation and intended moves out of the output
   entirely. NO REASONING LEAKS.
 - Remove before you add. When something is wrong, delete the offending part

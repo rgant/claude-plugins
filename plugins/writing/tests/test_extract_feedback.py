@@ -133,6 +133,38 @@ def quoted_text_of_the_user_is_not_a_draft(folder: Path) -> bool:
     return records(folder) == [] and out == "skipped: the SENT> text in s1 is not like a reply before it (similarity 0.00)\nadded 0\n"
 
 
+def revision_after_a_quote_of_the_user_is_the_draft(folder: Path) -> bool:
+    """The user reverts the revision, so the sent text is most like the quote of the first text."""
+    revision = "The parser loads the manifest at startup."
+    session = Session(folder).user(f"Improve this:\n\n{DRAFT}")
+    session.assistant(f"You wrote:\n\n> {DRAFT}\n\nTry this:\n\n```\n{revision}\n```")
+    session.user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    return [(record.draft, record.final) for record in records(folder)] == [(revision, SENT_TEXT)]
+
+
+def prose_revision_after_a_quote_of_the_user_is_the_draft(folder: Path) -> bool:
+    session = Session(folder).user("Improve this:\n\nThe parser loads a file.")
+    session.assistant(f"> The parser loads a file.\n\n{DRAFT}").user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    return [record.draft for record in records(folder)] == [DRAFT]
+
+
+def draft_that_only_cuts_text_is_a_draft(folder: Path) -> bool:
+    session = Session(folder).user(f"Cut the last sentence.\n\n{DRAFT} It runs at startup.")
+    session.assistant(f"Here it is:\n\n```\n{DRAFT}\n```").user(f"SENT> {SENT_TEXT}").write()
+    run(folder, "extract")
+    return [record.draft for record in records(folder)] == [DRAFT]
+
+
+def quote_inside_a_fenced_draft_stays(folder: Path) -> bool:
+    draft = f"> When does it run?\n\n{DRAFT}"
+    session = Session(folder).user("Answer this:\n\nWhen does it run?").assistant(f"Here it is:\n\n```\n{draft}\n```")
+    session.user(f"SENT> > When does it run?\n\n{SENT_TEXT}").write()
+    run(folder, "extract")
+    return [record.draft for record in records(folder)] == [draft]
+
+
 def unlike_final_is_reported(folder: Path) -> bool:
     Session(folder).assistant(DRAFT).user("SENT> Sounds good, book a call for Tuesday.").write()
     _, out = run(folder, "extract")
@@ -577,6 +609,10 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("paste-back line leaves the draft", paste_back_line_leaves_the_draft),
     ("paste-back line leaves a quoted draft", paste_back_line_leaves_a_quoted_draft),
     ("quoted text of the user is not a draft", quoted_text_of_the_user_is_not_a_draft),
+    ("revision after a quote of the user is the draft", revision_after_a_quote_of_the_user_is_the_draft),
+    ("prose revision after a quote of the user is the draft", prose_revision_after_a_quote_of_the_user_is_the_draft),
+    ("draft that only cuts text is a draft", draft_that_only_cuts_text_is_a_draft),
+    ("quote inside a fenced draft stays", quote_inside_a_fenced_draft_stays),
     ("unlike final is reported", unlike_final_is_reported),
     ("body of another statement is not a draft", body_of_another_statement_is_not_a_draft),
     ("body file from a cat heredoc", body_file_from_a_cat_heredoc),

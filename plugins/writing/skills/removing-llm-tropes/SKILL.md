@@ -48,8 +48,10 @@ The conflict log and the hit log below are for a user who turned on the
 
 ## Conflicts
 
-If a rule in this skill conflicts with the user's own instructions or with
-`${CLAUDE_PLUGIN_ROOT}/standards.md`, obey the instructions or the standards.
+If a rule in this skill conflicts with the user's own instructions, with
+`${CLAUDE_PLUGIN_ROOT}/standards.md`, or with a guide in
+`${CLAUDE_PLUGIN_ROOT}/guides`, obey the instructions, the standards, or the
+guide.
 Then do these steps:
 
 1. Tell the user in the session, in one line. Name both rules and the rule that
@@ -71,7 +73,11 @@ Never put a conflict note in the text for the reader.
 
 Run both phases in order. Do not merge, skip, or reverse them.
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` in full.
+1. Read `${CLAUDE_PLUGIN_ROOT}/guides/explanations-core.md`. For a PR
+   description, an issue, a ticket, a README, a design document, or a plan, read
+   `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` instead. For a commit message
+   or a PR description, also read
+   `${CLAUDE_PLUGIN_ROOT}/guides/commit-messages.md`.
 2. Create a complete draft in private working context. Write each explanation
    to the rules of that guide. A procedure keeps the procedure register of
    `${CLAUDE_PLUGIN_ROOT}/guides/writing-for-people.md`.
@@ -79,23 +85,20 @@ Run both phases in order. Do not merge, skip, or reverse them.
    first-pass draft exists.
 
 The guide tells the writer what to write. The Writing Whip ban list and the
-trope catalog name faults, so they work best on a draft that exists. Both are
-review-time checks in this skill.
+trope catalog name faults, so they work best on a draft that exists.
 
 ## Post-generation trope phase
 
-If the text is one paragraph or shorter, check the draft against
-[references/whip.md](references/whip.md) only. Then skip the rest of this phase.
+For an edit to an existing document, audit each sentence that the edit adds or
+changes against every rule, at any length. A rewrite that shortens a passage is
+where "Short punchy fragments", "Empty label sentence" and "Reference as actor"
+appear.
 
-An edit to an existing document is not short text. Audit each sentence that the
-edit adds or changes against every trope, at any length. A rewrite that shortens
-a passage is where "Short punchy fragments", "Empty label sentence" and
-"Reference as actor" appear.
-
-1. After the draft exists, read [references/whip.md](references/whip.md) and
-   [references/tropes.md](references/tropes.md) in full.
-2. Inspect the complete draft against every rule in `whip.md` and every trope
-   in `tropes.md`.
+1. After the draft exists, read [references/whip.md](references/whip.md) in full.
+2. Inspect the complete draft against every rule in `whip.md`. If you cannot
+   tell whether a sentence breaks a rule, read the entry with the same name in
+   [references/tropes.md](references/tropes.md). It holds the longer
+   explanation and the examples. Do not read the rest of that file.
 3. Rewrite every violation unless keeping it is necessary for accuracy, safety,
    an explicit user constraint, a required format, code, or a quotation.
 4. Check the rewritten draft once more so a correction does not introduce

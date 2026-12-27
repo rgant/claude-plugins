@@ -44,6 +44,7 @@ finished, so never report "no findings".
 | 2 | The review is incomplete. | The stderr line. | `failed` |
 | 3 | The input is over `--max-bytes`. | The size. Ask for a smaller target. | `skipped-size` |
 | 4 | The Gemini quota is low, or it ran out during the review. | The stderr lines, with the percent left or the reset time. | `skipped-quota` |
+| Any other | Something stopped the script. | The exit status and the last stderr line. | `failed` |
 
 - After a failure, do not run the script again without the user's approval. Do
   not raise `--max-bytes` on your own.
