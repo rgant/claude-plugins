@@ -11,9 +11,11 @@ Install only the plugins you want. Each plugin works on its own.
 - [reviews](plugins/reviews/) holds the checks that every code review makes, for
   living docs and for reuse. A hook loads its guide in each session. It also
   gets second-opinion code reviews from other models. See
-  [gemini-review](plugins/reviews/skills/gemini-review/README.md). A ledger
+  [gemini-review](plugins/reviews/skills/gemini-review/README.md) and
+  [codex-review](plugins/reviews/skills/codex-review/README.md). A ledger
   records what each review pass finds. Gemini stays off until you set
-  `REVIEWS_GEMINI=on`.
+  `REVIEWS_GEMINI=on`. Codex runs only when you ask for it, and the ledger does
+  not record its findings.
 - [statusline](plugins/statusline/) is a status line with the folder, git state,
   model, context use, and session tokens. Run `/statusline:setup` after you
   install it.
@@ -40,6 +42,13 @@ CLI, signed in to a Google account. A Gemini review runs inside the repository
 and sends code to Google. It can send any file that it reads, even one that
 `.gitignore` excludes. It also sends the review standards and the review guide.
 [Setup on a new machine](plugins/reviews/skills/gemini-review/README.md#setup-on-a-new-machine)
+gives the steps.
+
+A Codex review from the `reviews` plugin needs `jq` and the
+[Codex](https://github.com/openai/codex) CLI. It also needs a file that maps
+each repo to a ChatGPT account. It sends code to OpenAI, with the same reach as
+a Gemini review.
+[Setup on a new machine](plugins/reviews/skills/codex-review/README.md#setup-on-a-new-machine)
 gives the steps.
 
 Install one plugin in one step, on Claude Code 2.1.275 or later:

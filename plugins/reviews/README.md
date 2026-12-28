@@ -8,6 +8,9 @@ The `reviews` plugin holds these parts for code review:
   a Gemini pass to a pull request review and record each pass in the ledger.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
   opinion from Gemini.
+- [codex-review](skills/codex-review/README.md) is a skill that gets a second
+  opinion from Codex, with the ChatGPT account that belongs to the repo. It runs
+  only when you ask for it, and the ledger does not record its findings.
 - [scripts/review_ledger.py](scripts/review_ledger.py) decides which extra
   passes a pull request review gets, and records what each review pass finds.
 
