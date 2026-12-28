@@ -1,0 +1,53 @@
+{
+  "excludes": [
+    "**/*.lock",
+    "**/.claude",
+    "**/.ruff_cache",
+    "**/.superpowers",
+    "**/.venv",
+    "**/__pycache__",
+    "**/tmp-*",
+    // Eval inputs. A changed prompt or grader no longer matches the results in the plugin README.
+    "plugins/*/evals",
+    // Copied from other projects. A reformat hides what a later upstream version changes.
+    "plugins/writing/skills/removing-llm-tropes/references",
+  ],
+  "plugins": [
+    "npm:dprint-plugin-yaml@0.6.0",
+    "npm:@dprint/json@0.28.3",
+    "npm:@dprint/markdown@0.30.3",
+    "npm:@dprint/toml@0.11.3",
+  ],
+
+  // Common formatting
+  "indentWidth": 2,
+  "lineWidth": 140,
+  "newLineKind": "lf",
+  "useTabs": false,
+
+  "json": {
+    "commentLine.forceSpaceAfterSlashes": true,
+    "preferSingleLine": false,
+  },
+  "markdown": {
+    "emphasisKind": "underscores",
+    "lineWidth": 80,
+    "strongKind": "asterisks",
+    "textWrap": "always",
+    "wrapCodeSpans": false, // A command stays whole, so a reader can copy it
+    // Claude loads these files as prompts. Unwrapped, they cost about 3 percent fewer tokens.
+    "overrides": {
+      "files": [
+        "claude-md/CLAUDE.md",
+        "plugins/*/guides/**/*.md",
+        "plugins/*/skills/*/SKILL.md",
+        "plugins/*/skills/*/references/**/*.md",
+        "plugins/writing/standards.md",
+      ],
+      "textWrap": "never",
+    },
+  },
+  "toml": {
+    "indentWidth": 4,
+  },
+}

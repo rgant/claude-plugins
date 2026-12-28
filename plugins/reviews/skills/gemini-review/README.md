@@ -40,10 +40,10 @@ agy also loads `~/.gemini/config/AGENTS.md`. Keep that file free of rules for an
 agent that writes or starts subagents. A link to `plugins/writing/standards.md`
 in a clone of this repo is safe.
 
-A review is complete when `review.md` holds findings or a "No findings" line, and
-ends with the line "REVIEW COMPLETE". Without both, the script exits 2, because a
-reply that stopped early can still read like a review. If the quota runs out
-during the review, the script exits 4 and prints the reset time.
+A review is complete when `review.md` holds findings or a "No findings" line,
+and ends with the line "REVIEW COMPLETE". Without both, the script exits 2,
+because a reply that stopped early can still read like a review. If the quota
+runs out during the review, the script exits 4 and prints the reset time.
 
 ## Decisions
 
@@ -54,8 +54,8 @@ Antigravity CLI (`agy`) is Google's replacement
 ([gemini-cli issue #28229](https://github.com/google-gemini/gemini-cli/issues/28229)).
 
 **Subscription login, not an API key.** An account login uses the flat-fee plan
-allowance. An API key bills per token. The script removes the Google key variables
-from the environment, so agy can only use the login.
+allowance. An API key bills per token. The script removes the Google key
+variables from the environment, so agy can only use the login.
 
 **The real repo, with writes blocked.** A reviewer that sees only the changed
 files cannot follow a change to its callers. agy has no read-only flag, so the
@@ -81,8 +81,8 @@ during the run looks the same.
 
 **agy gets the same trust as Claude Code.** The script adds no limit on what agy
 loads or reads. agy uses the skills and the hooks in `.agents/` of the repo, and
-it starts the MCP servers there, as in a manual run. Claude Code runs the project hooks in `.claude/`
-in the same way
+it starts the MCP servers there, as in a manual run. Claude Code runs the
+project hooks in `.claude/` in the same way
 ([what runs before you trust a folder](https://code.claude.com/docs/en/permissions.md#what-runs-before-you-trust-a-folder)),
 and a pull request worktree also runs the author's code in `npm ci` and in the
 tests. So a limit on agy alone would cost function and close no gap. This rests
@@ -111,8 +111,8 @@ review sends code of the repository to Google.
 
 **The ledger decides whether Gemini stays.** The records from 2026-12-15 to
 2026-12-24 show no finding that only Gemini made. Those runs used Gemini 3.7
-Flash. On 2026-12-27, Gemini Helium
-(High) passed each synthetic case in `plugins/reviews/evals/` in one run. Read
+Flash. On 2026-12-27, Gemini Helium (High) passed each synthetic case in
+`plugins/reviews/evals/` in one run. Read
 `review_ledger.py report --since 2026-12-28` after a few weeks of reviews. If
 Gemini has no unique confirmed finding by then, remove `REVIEWS_GEMINI=on`, and
 keep the skill for direct requests.

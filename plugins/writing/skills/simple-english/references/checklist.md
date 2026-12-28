@@ -1,12 +1,10 @@
 # Verification checklist
 
-Run this pass on every draft before you deliver it. The checks are ordered from
-mechanical to judgment.
+Run this pass on every draft before you deliver it. The checks are ordered from mechanical to judgment.
 
 ## Mechanical checks (searchable)
 
-Search the draft for each pattern. Every hit outside code blocks and quoted text
-is a violation.
+Search the draft for each pattern. Every hit outside code blocks and quoted text is a violation.
 
 | Search for                                           | Violation                                                                              | Fix                                                           |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -23,36 +21,21 @@ is a violation.
 
 ## Countable checks
 
-1. **Sentence length.** Count words in each sentence. Procedural limit: 20.
-   An explanation has no fixed limit. Read an explanation sentence over 25
-   words again. If it holds separate facts, split it. Backticked commands,
-   numbers with units, and identifiers count as one word each (Rule 8.6).
+1. **Sentence length.** Count words in each sentence. Procedural limit: 20. An explanation has no fixed limit. Read an explanation sentence over 25 words again. If it holds separate facts, split it. Backticked commands, numbers with units, and identifiers count as one word each (Rule 8.6).
 2. **Paragraph size.** Maximum six sentences per paragraph (Rule 6.6).
-3. **Multi-word nouns.** Any noun chain over three words → break it with
-   prepositions (Rule 2.1).
-4. **Instructions per sentence.** One, unless the actions are simultaneous (Rule
-   5.2).
+3. **Multi-word nouns.** Any noun chain over three words → break it with prepositions (Rule 2.1).
+4. **Instructions per sentence.** One, unless the actions are simultaneous (Rule 5.2).
 
 ## Judgment checks
 
-5. **Classification.** Is each passage cleanly procedural or descriptive?
-   Procedures in imperative, descriptions never in imperative.
-6. **Voice.** Any passive sentence: is the agent truly unknown, and is the
-   passage descriptive? Otherwise make it active (Rule 3.6).
-7. **Condition placement.** Every "if/when" stands before its command, with a
-   comma (Rule 5.4).
-8. **Synonym rotation.** One term per concept across the whole document (Rules
-   1.11, 9.4). Scan for check/verify/confirm, config/settings, run/execute.
+5. **Classification.** Is each passage cleanly procedural or descriptive? Procedures in imperative, descriptions never in imperative.
+6. **Voice.** Any passive sentence: is the agent truly unknown, and is the passage descriptive? Otherwise make it active (Rule 3.6).
+7. **Condition placement.** Every "if/when" stands before its command, with a comma (Rule 5.4).
+8. **Synonym rotation.** One term per concept across the whole document (Rules 1.11, 9.4). Scan for check/verify/confirm, config/settings, run/execute.
 9. **Warnings.** Command or condition first, risk second (Rules 7.2, 7.3).
-10. **Completeness.** Articles present, "that" present after "make sure", no
-    telegraph style (Rule 4.2).
-11. **Untouchables intact.** Code, identifiers, quoted errors, and proper nouns
-    are unchanged.
+10. **Completeness.** Articles present, "that" present after "make sure", no telegraph style (Rule 4.2).
+11. **Untouchables intact.** Code, identifiers, quoted errors, and proper nouns are unchanged.
 
 ## When reporting violations (check mode)
 
-For each violation give: the rule number, the offending text, and a compliant
-rewrite. Cite only rule numbers that appear in SKILL.md. End the report with
-this statement when the user asked for STE compliance: "No tool can guarantee
-ASD-STE100 compliance. Final approval rests with the writer. The official
-standard is a free download at asd-ste100.org."
+For each violation give: the rule number, the offending text, and a compliant rewrite. Cite only rule numbers that appear in SKILL.md. End the report with this statement when the user asked for STE compliance: "No tool can guarantee ASD-STE100 compliance. Final approval rests with the writer. The official standard is a free download at asd-ste100.org."

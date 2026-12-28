@@ -32,12 +32,12 @@ register changes is how hard each check bites:
   and a recommendation becomes an action and its condition.
 - The semicolon is hard in both registers, because a semicolon chain is one of
   the faults that the standards exist to stop.
-- In an explanation, `would`, `could`, and `might`, the length limit, and the
-  em dash are advisory. `might` is advisory because two approved public quotes
-  use it correctly.
+- In an explanation, `would`, `could`, and `might`, the length limit, and the em
+  dash are advisory. `might` is advisory because two approved public quotes use
+  it correctly.
 - An "-ing" word after a form of "be" and before a noun is the advisory
-  `ING-READ`. The "-ing" word can be a modifier of that noun, as in "are
-  working documents". After a comma, an "-ing" word opens a trailing clause, so
+  `ING-READ`. The "-ing" word can be a modifier of that noun, as in "are working
+  documents". After a comma, an "-ing" word opens a trailing clause, so
   `ING-VERB` is always hard there.
 
 **The gh hook denies only on a rule that is hard in both registers.** A PR or
@@ -98,10 +98,10 @@ source.
 **The feedback loop covers messages, and the descriptions of PRs and GitHub
 issues.** A commit message is out, because its main reader is a model. A PR
 comment and a review are out too. A Jira or Asana ticket is out, because each
-project would need its own script and login, and the user reviews the text before
-Claude publishes it. Docs and code comments
-wait for a later build, because an `Edit` holds only a fragment of a file, and
-that source carries the fewest edits.
+project would need its own script and login, and the user reviews the text
+before Claude publishes it. Docs and code comments wait for a later build,
+because an `Edit` holds only a fragment of a file, and that source carries the
+fewest edits.
 
 **The transcripts are the source, so no hook captures a draft.** A Claude Code
 transcript holds each reply and each tool call with its full input. Claude Code
@@ -114,12 +114,12 @@ progress.
 
 **A PR or an issue keeps its first draft.** The user asks Claude for each later
 edit, so the requests between the first draft and the last edit are the
-feedback. A final waits until the PR is merged or closed, or the issue is closed, because
-the user can still edit an open one.
+feedback. A final waits until the PR is merged or closed, or the issue is
+closed, because the user can still edit an open one.
 
-**A rule change needs more than one record with the same correction label.**
-One edit can be taste or a slip, and a rule for each edit would make the guides
-grow and conflict. The labels persist across reviews, because a weekly batch is
+**A rule change needs more than one record with the same correction label.** One
+edit can be taste or a slip, and a rule for each edit would make the guides grow
+and conflict. The labels persist across reviews, because a weekly batch is
 small, and a correction often reaches a second record only in a later week.
 
 ## Learning from edits

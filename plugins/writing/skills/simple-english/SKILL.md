@@ -25,45 +25,26 @@ metadata:
 
 # Simple English: Write Like an Aerospace Manual
 
-This skill adapts the `simple-english` skill of
-[AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), under the MIT
-license. [LICENSE-SimpleEnglish](../../LICENSE-SimpleEnglish) holds its
-copyright and permission notice.
+This skill adapts the `simple-english` skill of [AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), under the MIT license. [LICENSE-SimpleEnglish](../../LICENSE-SimpleEnglish) holds its copyright and permission notice.
 
-Write procedural text with the rules of ASD-STE100 Simplified Technical English.
-STE is the controlled language that aerospace and defense manufacturers use for
-maintenance documentation. The rules exist so that a tired reader who is not a
-native English speaker cannot misread an instruction. They remove the usual
-signs of AI-generated text as a side effect: long sentences, synonym rotation,
-hedges, filler, and decorative clauses.
+Write procedural text with the rules of ASD-STE100 Simplified Technical English. STE is the controlled language that aerospace and defense manufacturers use for maintenance documentation. The rules exist so that a tired reader who is not a native English speaker cannot misread an instruction. They remove the usual signs of AI-generated text as a side effect: long sentences, synonym rotation, hedges, filler, and decorative clauses.
 
 Write for that tired reader. Each sentence must survive one read.
 
-This skill covers the procedure register: an instruction, a step, a warning, or
-a safety note. An explanation says what a system does and why, and it follows
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. A document often holds procedures and explanations, so
-classify each sentence or section, not the whole file.
+This skill covers the procedure register: an instruction, a step, a warning, or a safety note. An explanation says what a system does and why, and it follows `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. A document often holds procedures and explanations, so classify each sentence or section, not the whole file.
 
 ## Your Task
 
 When asked to write or rewrite technical text:
 
 1. **Select the mode** (pragmatic or strict, below).
-2. **Classify each passage** as procedural or descriptive. Every other rule
-   depends on this.
-3. **Fix your vocabulary before drafting.** Pick ONE verb for the
-   check/verify/confirm/validate concept and ONE noun for config/settings. Use
-   no other word for these concepts in the whole document.
+2. **Classify each passage** as procedural or descriptive. Every other rule depends on this.
+3. **Fix your vocabulary before drafting.** Pick ONE verb for the check/verify/confirm/validate concept and ONE noun for config/settings. Use no other word for these concepts in the whole document.
 4. **Apply the rules** from the catalog below.
 5. **Run the self-check** before you deliver. This step is not optional.
-6. **Never touch code**, identifiers, commands, or quoted errors (see
-   Untouchables).
+6. **Never touch code**, identifiers, commands, or quoted errors (see Untouchables).
 
-To CHECK text instead of writing it, report each violation as: rule number,
-the offending text, a compliant rewrite. Cite only rule numbers that exist in
-this file. Do not cite rule numbers from memory. The numbering is unintuitive,
-and models invent it. In a test, an agent without this file cited
-`Rule 3.1: short sentences`, but the real Rule 3.1 is about verb forms.
+To CHECK text instead of writing it, report each violation as: rule number, the offending text, a compliant rewrite. Cite only rule numbers that exist in this file. Do not cite rule numbers from memory. The numbering is unintuitive, and models invent it. In a test, an agent without this file cited `Rule 3.1: short sentences`, but the real Rule 3.1 is about verb forms.
 
 ## Two Modes
 
@@ -82,14 +63,11 @@ and models invent it. In a test, an agent without this file cited
 | Unit rule      | One instruction per sentence (5.2) | One topic per paragraph (6.5), max six sentences per paragraph (6.6) |
 | Other rules    | This skill                         | `guides/explanations.md` of the writing plugin                       |
 
-Do not mix the two in one passage. A "Getting started" section is procedural. An
-"Architecture" section is descriptive. A note inside a procedure gives
-information, never an instruction (Rule 5.5).
+Do not mix the two in one passage. A "Getting started" section is procedural. An "Architecture" section is descriptive. A note inside a procedure gives information, never an instruction (Rule 5.5).
 
 ## THE RULE CATALOG
 
-53 rules in 9 sections, paraphrased from ASD-STE100 Issue 9 with software
-examples. The official wording is in the free standard at asd-ste100.org.
+53 rules in 9 sections, paraphrased from ASD-STE100 Issue 9 with software examples. The official wording is in the free standard at asd-ste100.org.
 
 ### Section 1 — Words (Rules 1.1-1.14)
 
@@ -110,11 +88,9 @@ examples. The official wording is in the free standard at asd-ste100.org.
 | 1.13 | Do not use technical verbs as nouns.                                           |
 | 1.14 | Use American English spelling.                                                 |
 
-In pragmatic mode, rules 1.5, 1.8, and 1.12 do the heavy lifting: your domain
-vocabulary is legal. The ones agents break are 1.7, 1.11, and 1.13.
+In pragmatic mode, rules 1.5, 1.8, and 1.12 do the heavy lifting: your domain vocabulary is legal. The ones agents break are 1.7, 1.11, and 1.13.
 
-**Before:** `You can webhook the event, then do a deploy`. **After:** Send
-the event to the webhook. Then deploy the service.
+**Before:** `You can webhook the event, then do a deploy`. **After:** Send the event to the webhook. Then deploy the service.
 
 ### Section 2 — Multi-word nouns (Rules 2.1-2.2)
 
@@ -125,8 +101,7 @@ the event to the webhook. Then deploy the service.
 
 Break long noun chains with prepositions (of, on, in, for):
 
-**Before:** `the connection pool timeout configuration value` **After:** the
-timeout value for the connection pool
+**Before:** `the connection pool timeout configuration value` **After:** the timeout value for the connection pool
 
 ### Section 3 — Verbs (Rules 3.1-3.7)
 
@@ -140,23 +115,13 @@ timeout value for the connection pool
 | 3.6  | Active voice. In descriptive text, passive is legal only when the agent is unknown.                                                                                                                                                                                                                            |
 | 3.7  | Describe an action with a verb, not a noun ("compress the file", not "perform compression of the file").                                                                                                                                                                                                       |
 
-**Approved modals in a procedure: `can`, `will`, `must`. Banned: `should`,
-`would`, `may`, `might`, `could`.** The standard rejects `could` even for
-possibility: write "an explosion can occur", never `an explosion could occur`.
-For `should`, a requirement becomes `must`. A recommendation becomes an action
-and the condition that calls for it. This matters double for agent
-instructions, because models read `should` as optional. An explanation can use
-`would`, `could`, and `might`. See the modal ladder below.
+**Approved modals in a procedure: `can`, `will`, `must`. Banned: `should`, `would`, `may`, `might`, `could`.** The standard rejects `could` even for possibility: write "an explosion can occur", never `an explosion could occur`. For `should`, a requirement becomes `must`. A recommendation becomes an action and the condition that calls for it. This matters double for agent instructions, because models read `should` as optional. An explanation can use `would`, `could`, and `might`. See the modal ladder below.
 
-**Before:** `The migration has completed and the table is being rebuilt`.
-**After:** The migration is complete. The database rebuilds the table.
+**Before:** `The migration has completed and the table is being rebuilt`. **After:** The migration is complete. The database rebuilds the table.
 
-**Before:** `The flag can be set in the config file, making restarts unnecessary`.
-**After:** You can set the flag in the config file. Then a restart is not
-necessary.
+**Before:** `The flag can be set in the config file, making restarts unnecessary`. **After:** You can set the flag in the config file. Then a restart is not necessary.
 
-**Before:** `The temperature must be adjusted`. **After:** Adjust the
-temperature.
+**Before:** `The temperature must be adjusted`. **After:** Adjust the temperature.
 
 ### Section 4 — Sentences (Rules 4.1-4.5)
 
@@ -168,11 +133,9 @@ temperature.
 | 4.4  | Use connecting words between sentences on related topics ("Then", "As a result").                     |
 | 4.5  | Put an article (the, a, an) or a demonstrative adjective (this, these) before nouns where applicable. |
 
-Rule 4.2 is the anti-terseness rule. STE is short sentences with complete
-grammar, not telegraph style:
+Rule 4.2 is the anti-terseness rule. STE is short sentences with complete grammar, not telegraph style:
 
-**Wrong shortening:** `Ensure file exists before running`. **STE:** Make sure
-that the file exists before you run the command.
+**Wrong shortening:** `Ensure file exists before running`. **STE:** Make sure that the file exists before you run the command.
 
 ### Section 5 — Procedural writing (Rules 5.1-5.5)
 
@@ -184,10 +147,7 @@ that the file exists before you run the command.
 | 5.4  | Put a required condition before the command, divided by a comma: "If the build fails, read the log." |
 | 5.5  | Notes give information, never instructions. Notes get the 25-word limit.                             |
 
-**Before:**
-`You'll want to grab the API key from the dashboard before configuring the client, which you can do under Settings`.
-**After:** Get the API key from the dashboard, under Settings. Then configure
-the client with this key.
+**Before:** `You'll want to grab the API key from the dashboard before configuring the client, which you can do under Settings`. **After:** Get the API key from the dashboard, under Settings. Then configure the client with this key.
 
 ### Section 6 — Descriptive writing (Rules 6.1-6.6)
 
@@ -200,16 +160,12 @@ the client with this key.
 | 6.5  | One topic per paragraph.                                        |
 | 6.6  | Maximum six sentences per paragraph.                            |
 
-No imperative in descriptive text. Descriptions explain, and procedures
-instruct.
+No imperative in descriptive text. Descriptions explain, and procedures instruct.
 
-In this plugin, descriptive text is the explanation register, and it follows
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. That guide overrides these rules:
+In this plugin, descriptive text is the explanation register, and it follows `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md`. That guide overrides these rules:
 
-- Rule 6.1: if one fact explains or limits another, join the two with the word
-  that names the relation. Give each unrelated fact its own sentence.
-- Rule 6.3: a sentence over 25 words gets a second read. If it carries one line
-  of reasoning, it stays whole. If it is hard to follow on one read, split it.
+- Rule 6.1: if one fact explains or limits another, join the two with the word that names the relation. Give each unrelated fact its own sentence.
+- Rule 6.3: a sentence over 25 words gets a second read. If it carries one line of reasoning, it stays whole. If it is hard to follow on one read, split it.
 
 ### Section 7 — Safety instructions (Rules 7.1-7.3)
 
@@ -219,13 +175,9 @@ In this plugin, descriptive text is the explanation register, and it follows
 | 7.2  | Start with a clear command or condition.                                       |
 | 7.3  | Then give the risk or the possible result.                                     |
 
-Never bury the instruction after the explanation. The pattern transfers directly
-to destructive CLI flags, irreversible migrations, and dangerous API options.
+Never bury the instruction after the explanation. The pattern transfers directly to destructive CLI flags, irreversible migrations, and dangerous API options.
 
-**Before:**
-`Note that data loss may occur in some circumstances if the destructive flag happens to be enabled when running against production`.
-**After:** CAUTION: Do not use the `--force` flag against production. The flag
-deletes rows that do not match the source.
+**Before:** `Note that data loss may occur in some circumstances if the destructive flag happens to be enabled when running against production`. **After:** CAUTION: Do not use the `--force` flag against production. The flag deletes rows that do not match the source.
 
 ### Section 8 — Punctuation and word count (Rules 8.1-8.7)
 
@@ -239,9 +191,7 @@ deletes rows that do not match the source.
 | 8.6  | Count as one word each: numbers, numbers with units, abbreviations, alphanumeric identifiers, quoted text, titles, labels, proper nouns. |
 | 8.7  | A hyphenated word counts as one word.                                                                                                    |
 
-Rule 8.6 matters for software text: `sqlpipe run --config sqlpipe.yaml` in
-backticks is quoted text and counts as one word. Long identifiers do not blow
-your sentence budget.
+Rule 8.6 matters for software text: `sqlpipe run --config sqlpipe.yaml` in backticks is quoted text and counts as one word. Long identifiers do not blow your sentence budget.
 
 ### Section 9 — Writing practices (Rules 9.1-9.4, GR-1 to GR-8)
 
@@ -252,20 +202,13 @@ your sentence budget.
 | 9.3  | Do not build phrasal verbs ("go down" → "decrease", "set up" → "install" or "configure"). |
 | 9.4  | Keep one consistent style and terminology through the whole document.                     |
 
-General recommendations GR-1 to GR-8: keep the conjunction "that", be careful
-with "with", give pronouns clear referents, prefer "this + noun" over bare
-"this", avoid false friends, avoid Latin abbreviations, use inclusive language,
-and use the possessive apostrophe form only when you are sure it is correct
-(GR-8: if unsure, do not use it — non-native readers find it hard).
+General recommendations GR-1 to GR-8: keep the conjunction "that", be careful with "with", give pronouns clear referents, prefer "this + noun" over bare "this", avoid false friends, avoid Latin abbreviations, use inclusive language, and use the possessive apostrophe form only when you are sure it is correct (GR-8: if unsure, do not use it — non-native readers find it hard).
 
-GR-6 for software docs: replace each Latin abbreviation with English words.
-The slop table below gives each replacement.
+GR-6 for software docs: replace each Latin abbreviation with English words. The slop table below gives each replacement.
 
 ## VOCABULARY DISCIPLINE
 
-The official dictionary (~900 approved words, ~1,200 banned words with
-alternatives) is copyrighted by ASD and is not reproduced here. Its mechanics
-apply without it: **one word, one meaning, one part of speech.**
+The official dictionary (~900 approved words, ~1,200 banned words with alternatives) is copyrighted by ASD and is not reproduced here. Its mechanics apply without it: **one word, one meaning, one part of speech.**
 
 Known part-of-speech rulings, useful as patterns:
 
@@ -288,15 +231,11 @@ Known part-of-speech rulings, useful as patterns:
 | may (permission)                  | can                                                                                                                          |
 | would (hypothetical)              | Restructure: "If X occurs, Y occurs." In an explanation, keep it for a case that is not real (`guides/explanations.md`, R2). |
 
-This ladder is for a procedure. An explanation keeps `would` and `could` for a
-case that is not real, and `might` for an uncertain outcome. Rule R2 of
-`${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` gives examples.
+This ladder is for a procedure. An explanation keeps `would` and `could` for a case that is not real, and `might` for an uncertain outcome. Rule R2 of `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` gives examples.
 
 ### Slop-to-simple substitutions
 
-This table is ours, not the ASD dictionary. It maps the words AI-generated docs
-overuse to plain replacements. If the word carries no fact, delete it instead of
-replacing it.
+This table is ours, not the ASD dictionary. It maps the words AI-generated docs overuse to plain replacements. If the word carries no fact, delete it instead of replacing it.
 
 | Slop                                           | Write instead                                         |
 | ---------------------------------------------- | ----------------------------------------------------- |
@@ -334,15 +273,13 @@ Collapse these common rotations to one term each (Rules 1.11, 9.4):
 - check / verify / confirm / validate / ensure → pick one
 - config / configuration / settings / options → pick one
 - delete / remove / drop / destroy → one per meaning, kept consistent
-- error / issue / problem / failure → "error" for errors, "failure" for failed
-  operations
+- error / issue / problem / failure → "error" for errors, "failure" for failed operations
 - run / execute / invoke / launch → pick one
 - show / display / render / present → pick one
 
 ## Untouchables
 
-These are technical names (Rules 1.5, 8.6). Leave them exact, even when they
-break vocabulary rules:
+These are technical names (Rules 1.5, 8.6). Leave them exact, even when they break vocabulary rules:
 
 - Code blocks, inline code, identifiers, CLI commands, flags, file paths
 - Quoted error messages and log lines
@@ -353,42 +290,23 @@ break vocabulary rules:
 
 Same rules, different targets. Full adaptations in `references/use-cases.md`:
 
-- **Error messages**: state what happened (simple past), the cause if known,
-  then the fix as an imperative. No "Oops", no "Please ensure", no apology
-  filler.
-- **Runbooks**: STE's home turf. Imperative steps, conditions first, warnings
-  before the step.
-- **Incident reports**: simple past only.
-  `We have identified an issue that may have impacted` becomes "Between 14:02
-  and 14:31 UTC, 12% of requests failed."
-- **Release notes**: breaking changes follow the warning pattern — command
-  first, risk second.
-- **Agent instructions (prompts, AGENTS.md)**: a system prompt is a procedure
-  for a reader that cannot ask questions. One instruction per sentence, no
-  `should`, condition first.
-- **Translation prep**: STE's original job. One meaning per word plus complete
-  grammar removes most translation ambiguity.
+- **Error messages**: state what happened (simple past), the cause if known, then the fix as an imperative. No "Oops", no "Please ensure", no apology filler.
+- **Runbooks**: STE's home turf. Imperative steps, conditions first, warnings before the step.
+- **Incident reports**: simple past only. `We have identified an issue that may have impacted` becomes "Between 14:02 and 14:31 UTC, 12% of requests failed."
+- **Release notes**: breaking changes follow the warning pattern — command first, risk second.
+- **Agent instructions (prompts, AGENTS.md)**: a system prompt is a procedure for a reader that cannot ask questions. One instruction per sentence, no `should`, condition first.
+- **Translation prep**: STE's original job. One meaning per word plus complete grammar removes most translation ambiguity.
 
 ## Self-Check Before You Deliver
 
 This step is not optional. Run these four checks on your draft:
 
-1. Count words in your three longest sentences. Split an instruction over 20
-   words. If an explanation runs over 25 words, read it again. If it holds
-   separate facts, split it.
-2. Search your draft for: `'ll`, `'re`, `'s` (contraction), `has been`,
-   `have been`, `should`, `-ing` verbs after a comma, semicolons. A message
-   between people (a review body, a PR comment, a chat message) can keep its
-   contractions and progressive verbs. An explanation in it can also keep
-   present perfect verbs and `should`.
-3. Search for every `if` and `when`. Each one stands at the START of its
-   sentence, before the command. "Increase the timeout if the network is slow" →
-   "If the network is slow, increase the timeout."
-4. Search for the verbs you did NOT pick in Your Task step 3 (the
-   check/verify/confirm set). Replace every hit with your chosen verb.
+1. Count words in your three longest sentences. Split an instruction over 20 words. If an explanation runs over 25 words, read it again. If it holds separate facts, split it.
+2. Search your draft for: `'ll`, `'re`, `'s` (contraction), `has been`, `have been`, `should`, `-ing` verbs after a comma, semicolons. A message between people (a review body, a PR comment, a chat message) can keep its contractions and progressive verbs. An explanation in it can also keep present perfect verbs and `should`.
+3. Search for every `if` and `when`. Each one stands at the START of its sentence, before the command. "Increase the timeout if the network is slow" → "If the network is slow, increase the timeout."
+4. Search for the verbs you did NOT pick in Your Task step 3 (the check/verify/confirm set). Replace every hit with your chosen verb.
 
-Fix what you find, then deliver. For a full audit, run
-`references/checklist.md`.
+Fix what you find, then deliver. For a full audit, run `references/checklist.md`.
 
 ## Full Example
 
@@ -405,18 +323,13 @@ since a slow network path can trip the default timeout even when the
 connection eventually succeeds.
 ```
 
-**After (classified procedural, verb = "make sure", conditions first, one
-instruction per sentence):**
+**After (classified procedural, verb = "make sure", conditions first, one instruction per sentence):**
 
-> **Connection timeouts.** sqlpipe stops with `dial tcp: i/o timeout` when it
-> cannot reach the Postgres port (5432 by default).
+> **Connection timeouts.** sqlpipe stops with `dial tcp: i/o timeout` when it cannot reach the Postgres port (5432 by default).
 >
-> 1. Make sure that the host that runs sqlpipe can reach the Postgres port. A
->    firewall or security group usually blocks it.
-> 2. If the database is managed (RDS, Cloud SQL), make sure that the instance
->    accepts connections from the IP of sqlpipe.
-> 3. If the network is slow, increase `source.connect_timeout_seconds` in the
->    configuration.
+> 1. Make sure that the host that runs sqlpipe can reach the Postgres port. A firewall or security group usually blocks it.
+> 2. If the database is managed (RDS, Cloud SQL), make sure that the instance accepts connections from the IP of sqlpipe.
+> 3. If the network is slow, increase `source.connect_timeout_seconds` in the configuration.
 
 What changed:
 
@@ -429,17 +342,11 @@ What changed:
 
 ## Limits
 
-STE is for technical facts and instructions. Do not apply it to marketing copy,
-blog voice, or brand writing, because it deletes persuasion by design. When a user asks
-for STE on marketing text, say so and offer it for the docs instead.
+STE is for technical facts and instructions. Do not apply it to marketing copy, blog voice, or brand writing, because it deletes persuasion by design. When a user asks for STE on marketing text, say so and offer it for the docs instead.
 
-This skill is an unofficial aid. It is not affiliated with or endorsed by ASD or
-STEMG, and no tool can guarantee STE compliance. ASD-STE100 is a registered
-trademark of ASD. The official standard is a free download at asd-ste100.org.
+This skill is an unofficial aid. It is not affiliated with or endorsed by ASD or STEMG, and no tool can guarantee STE compliance. ASD-STE100 is a registered trademark of ASD. The official standard is a free download at asd-ste100.org.
 
 ## References
 
-- `references/checklist.md` — full verification pass with searchable patterns,
-  for check mode and final audits
-- `references/use-cases.md` — long-form adaptations: error messages, runbooks,
-  incident reports, commits, UI copy, i18n
+- `references/checklist.md` — full verification pass with searchable patterns, for check mode and final audits
+- `references/use-cases.md` — long-form adaptations: error messages, runbooks, incident reports, commits, UI copy, i18n

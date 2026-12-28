@@ -5,13 +5,12 @@ Install only the plugins you want. Each plugin works on its own.
 
 ## Plugins
 
-- [writing](plugins/writing/) holds the writing standards: ASD-STE100
-  Simplified Technical English for procedures, and a guide for explanations. It
-  also holds the skills that apply them, and hooks that check prose as Claude
-  writes it.
-- [reviews](plugins/reviews/) holds the checks that every code review makes,
-  for living docs and for reuse. A hook loads its guide in each session. It
-  also gets second-opinion code reviews from other models. See
+- [writing](plugins/writing/) holds the writing standards: ASD-STE100 Simplified
+  Technical English for procedures, and a guide for explanations. It also holds
+  the skills that apply them, and hooks that check prose as Claude writes it.
+- [reviews](plugins/reviews/) holds the checks that every code review makes, for
+  living docs and for reuse. A hook loads its guide in each session. It also
+  gets second-opinion code reviews from other models. See
   [gemini-review](plugins/reviews/skills/gemini-review/README.md). A ledger
   records what each review pass finds. Gemini stays off until you set
   `REVIEWS_GEMINI=on`.
@@ -28,7 +27,11 @@ A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first. Then run `uv python install 3.14` before your first session. A hook has a short timeout, and a download can take longer. The `statusline` plugin needs `jq`.
+The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python
+scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later.
+Install uv first. Then run `uv python install 3.14` before your first session. A
+hook has a short timeout, and a download can take longer. The `statusline`
+plugin needs `jq`.
 
 A Gemini review from the `reviews` plugin needs `jq` and the agy (Antigravity)
 CLI, signed in to a Google account. A Gemini review runs inside the repository
@@ -47,9 +50,13 @@ Or add the marketplace, then install each plugin you want:
 - `claude plugin install writing@rgant`
 
 To work on the plugins, add a local clone as the marketplace:
-`claude plugin marketplace add ~/Programming/claude-plugins`. A local-path
-marketplace reads the files live from the clone. An edit takes effect at the
-next session start, or after `/reload-plugins` in a session
+
+```sh
+claude plugin marketplace add ~/Programming/claude-plugins
+```
+
+A local-path marketplace reads the files live from the clone. An edit takes
+effect at the next session start, or after `/reload-plugins` in a session
 ([plugin marketplaces](https://code.claude.com/docs/en/plugin-marketplaces.md)).
 
 ## Feedback
@@ -60,8 +67,9 @@ The repository is public, so remove client names and private text from each
 example.
 
 The `writing` plugin can also learn from your own edits to Claude's drafts. That
-feedback loop is off by default. [Learning from edits](plugins/writing/README.md#learning-from-edits)
-tells you how to turn it on.
+feedback loop is off by default.
+[Learning from edits](plugins/writing/README.md#learning-from-edits) tells you
+how to turn it on.
 
 ## Rob's CLAUDE.md
 
@@ -72,21 +80,22 @@ A plugin cannot load a `CLAUDE.md`. Rob's shared rules are in
 
 [tools/audit_sessions.py](tools/audit_sessions.py) counts, for each month, how
 the sessions follow the guides of the `writing`, `debugging`, `delegation`, and
-`reviews` plugins. It reads the
-transcripts in `~/.claude/projects`, and it appends counts, with no transcript
-text, to `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add
-`--sessions` to list each flagged session as the check name and the session ID.
-To compare the sessions before and after a guide change, add
-`--split YYYY-MM-DD` with the date of the change. A record from before the
-audit kept dates has only a month, so a split inside that month puts it in its
-own row.
+`reviews` plugins. It reads the transcripts in `~/.claude/projects`, and it
+appends counts, with no transcript text, to
+`~/.claude/session-audit/totals.jsonl`. Run it by its path. Add `--sessions` to
+list each flagged session as the check name and the session ID. To compare the
+sessions before and after a guide change, add `--split YYYY-MM-DD` with the date
+of the change. A record from before the audit kept dates has only a month, so a
+split inside that month puts it in its own row.
 
-[tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to suggest a
-run when the last one is older than its `DUE_AFTER`. To set it up on a new
-machine, add a `SessionStart` hook to `~/.claude/settings.json` with this command
-and a `timeout` of 5:
+[tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to suggest a run
+when the last one is older than its `DUE_AFTER`. To set it up on a new machine,
+add a `SessionStart` hook to `~/.claude/settings.json` with this command and a
+`timeout` of 5:
 
-`uv run --no-project --quiet --python ">=3.14" "$HOME/Programming/claude-plugins/tools/audit_reminder.py"`
+```sh
+uv run --no-project --quiet --python ">=3.14" "$HOME/Programming/claude-plugins/tools/audit_reminder.py"
+```
 
 Use the path of your clone.
 
@@ -96,8 +105,8 @@ Use the path of your clone.
   plugins.
 - Each plugin is a folder in `plugins/`. The marketplace entry name and the
   `name` in the plugin's `plugin.json` must be the same.
-- Each plugin stands alone. A plugin never adds a hook or context for a
-  concern of a different plugin.
+- Each plugin stands alone. A plugin never adds a hook or context for a concern
+  of a different plugin.
 - A plugin update replaces the plugin folder. Keep plugin state in
   `${CLAUDE_PLUGIN_DATA}`.
 - `tests/` holds checks for the whole repo. Each plugin keeps its own tests in
@@ -112,10 +121,17 @@ Use the path of your clone.
 CI runs these checks on each push. Run them locally before a pull request:
 
 - `claude plugin validate .`
+- `dprint check`
 - `uv run --locked ruff check .` and `uv run --locked ruff format --check .`
 - `shellcheck` on each `.sh` file, and `actionlint`
 - Each `test_*.py` script in `tests/` and in a plugin `tests/` folder, run with
   `uv run --no-project --python ">=3.14"`
+
+[dprint](https://dprint.dev/install/) formats the Markdown, JSON, YAML, and TOML
+files. A project hook, `.claude/hooks/format-on-stop.sh`, formats each
+uncommitted file when Claude finishes a turn. To format every file, run
+`dprint fmt`. To update the plugins that `dprint.jsonc` pins, run
+`dprint config update`, because Dependabot does not read that file.
 
 ## License
 
