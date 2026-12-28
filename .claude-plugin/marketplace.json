@@ -29,6 +29,11 @@
       "name": "delegation",
       "source": "./plugins/delegation",
       "description": "Rules for when to give work to a fork or to a fresh subagent."
+    },
+    {
+      "name": "git-guard",
+      "source": "./plugins/git-guard",
+      "description": "A hook that keeps Claude from changing git state, so you stage, commit, and push yourself."
     }
   ]
 }

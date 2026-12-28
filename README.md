@@ -22,16 +22,18 @@ Install only the plugins you want. Each plugin works on its own.
   session, and a second hook restates the table rule on each prompt.
 - [delegation](plugins/delegation/) holds the rules for when Claude gives work
   to a fork or to a fresh subagent. A hook loads its core guide in each session.
+- [git-guard](plugins/git-guard/) keeps Claude from changing git state, so you
+  stage, commit, and push yourself. A hook blocks each such Bash command.
 
 A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing`, `reviews`, `debugging`, and `delegation` plugins run their Python
-scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14 or later.
-Install uv first. Then run `uv python install 3.14` before your first session. A
-hook has a short timeout, and a download can take longer. The `statusline`
-plugin needs `jq`.
+The `writing`, `reviews`, `debugging`, `delegation`, and `git-guard` plugins run
+their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14
+or later. Install uv first. Then run `uv python install 3.14` before your first
+session. A hook has a short timeout, and a download can take longer. The
+`statusline` plugin needs `jq`.
 
 A Gemini review from the `reviews` plugin needs `jq` and the agy (Antigravity)
 CLI, signed in to a Google account. A Gemini review runs inside the repository
@@ -83,15 +85,33 @@ the sessions follow the guides of the `writing`, `debugging`, `delegation`, and
 `reviews` plugins. It reads the transcripts in `~/.claude/projects`, and it
 appends counts, with no transcript text, to
 `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add `--sessions` to
-list each flagged session as the check name and the session ID. To compare the
-sessions before and after a guide change, add `--split YYYY-MM-DD` with the date
-of the change. A record from before the audit kept dates has only a month, so a
-split inside that month puts it in its own row.
+list each flagged session, newest first, as the check name, the start date, and
+the session ID. To compare the sessions before and after a guide change, add
+`--split YYYY-MM-DD` with the date of the change. A record from before the audit
+kept dates has only a month, so a split inside that month puts it in its own
+row.
 
-[tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to suggest a run
-when the last one is older than its `DUE_AFTER`. To set it up on a new machine,
-add a `SessionStart` hook to `~/.claude/settings.json` with this command and a
-`timeout` of 5:
+The audit also counts what the `git-guard` hook does:
+
+- `blocked`: the git commands that the hook blocked, with a count for each verb.
+  If one verb has many blocks, read some of them, because its rule can be too
+  strict.
+- `repeat`: a denied command that Claude sent after a block and before you
+  replied. Claude must stop there and tell you.
+- `ran`: a command that the hook denies but that ran. If the count is above 0,
+  the hook was off, or the session is older than the rule.
+
+`--sessions` lists each session with a `repeat` or a `ran`. No count shows an
+undo that Claude did another way after a block, so the plugin audit reads what
+Claude did next.
+
+[tools/audit_reminder.py](tools/audit_reminder.py) tells Claude to offer a
+plugin audit when the last one is older than its `DUE_AFTER`. The
+[auditing-plugins](.claude/skills/auditing-plugins/SKILL.md) skill runs the
+audit, reads the flagged sessions, and recommends an action for each plugin. Ask
+Claude how your plugins perform, or accept the offer. To set it up on a new
+machine, add a `SessionStart` hook to `~/.claude/settings.json` with this
+command and a `timeout` of 5:
 
 ```sh
 uv run --no-project --quiet --python ">=3.14" "$HOME/Programming/claude-plugins/tools/audit_reminder.py"

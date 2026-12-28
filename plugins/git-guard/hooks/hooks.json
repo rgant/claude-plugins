@@ -1,0 +1,17 @@
+{
+  "description": "Git guard: block a Bash command that changes git state or mass-suppresses type errors.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --quiet --python \">=3.14\" \"${CLAUDE_PLUGIN_ROOT}/hooks/block-unsafe-commands.py\" || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -26,6 +26,15 @@ runs the gate is a reason to read it. The `reviews` check counts the findings of
 and the findings on a Markdown file, because the living-docs checks of
 `plugins/reviews/guides/review-checks.md` report a doc that a diff makes false.
 
+The `git-guard` check counts each git command that the `git-guard` hook blocks, by verb. `blocked
+other` counts a command in which only an argument looks like a denied verb, or a read-only command
+that the hook now permits. `repeat` counts a denied command that Claude sends after a block and before the user
+replies, because Claude must stop there and tell the user. `ran` counts a command that the hook now
+denies but that ran, so the guard was off, or its rule is newer than the session. The check cannot
+see work that Claude loses outside git, or a git form that the hook does not know. It also cannot see
+that Claude, after a block, reached the same undo another way, as with `git show HEAD:<file>` into
+the file.
+
 Each record keeps the date that a session started. `--split DATE` reports the sessions before that
 date and the sessions from that date in two rows, so a reader can compare the sessions before and
 after a guide change. A record that holds only a month goes to its own row when the date splits
@@ -49,6 +58,7 @@ those. A transcript that cannot be opened is listed, and the run goes on.
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -58,10 +68,15 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import ModuleType
 
 DEFAULT_PROJECTS = Path.home() / ".claude" / "projects"
 DEFAULT_TOTALS = Path.home() / ".claude" / "session-audit" / "totals.jsonl"
 TOTALS_VARIABLE = "SESSION_AUDIT_TOTALS"
+
+GUARD_HOOK = Path(__file__).resolve().parent.parent / "plugins" / "git-guard" / "hooks" / "block-unsafe-commands.py"
+HOOK_ERROR = "PreToolUse:Bash hook error"
+GUARD_BLOCK = "BLOCKED: that git subcommand"
 
 TEST_FILE = re.compile(r"^(?:test_.*\.py|.*_test\.py|conftest\.py|.*\.(?:test|spec)\.(?:tsx?|jsx?|mjs))$")
 # Each name is the key in the report. A call pattern must not follow a word character, so `patch(`
@@ -117,7 +132,9 @@ type Event = dict[str, object]
 
 @dataclass(frozen=True)
 class Check:
-    count: Callable[[Event], Counter[str]]
+    """`start` returns the function that counts the events of one session, so a check can keep state for a session."""
+
+    start: Callable[[], Callable[[Event], Counter[str]]]
     flagged: Callable[[Counter[str]], bool]
 
 
@@ -318,12 +335,96 @@ def reviews_check(event: Event) -> Counter[str]:
     return +counts
 
 
+def load_guard() -> ModuleType:
+    """Load the `git-guard` hook as a module, because the audit must deny the same commands as the hook."""
+    spec = importlib.util.spec_from_file_location("git_guard_hook", GUARD_HOOK)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {GUARD_HOOK}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+GUARD = load_guard()
+GUARD_VERB = re.compile(rf"{GUARD.GIT}{GUARD.GLOBAL_OPTIONS}{GUARD.GAP}({'|'.join(GUARD.DENIED_FORMS)})(?![\w/-]|\.\w)")
+
+
+def denied_verb(command: str) -> str:
+    """Return the git verb that the guard denies in *command*, or an empty string if it permits the command."""
+    return guard_verb(command) if "git" in command and GUARD.changes_git_state(command) else ""
+
+
+def guard_verb(command: str) -> str:
+    """Return the first denied verb in *command*. `other` means that only an argument looks like a denied verb."""
+    # The temp-repo rule reads the disk of today. If it hides every verb, search the text without that rule.
+    found = GUARD_VERB.search(GUARD.deniable_text(command)) or GUARD_VERB.search(GUARD.hide_permitted(GUARD.executable_text(command)))
+    return found.group(1).split()[0] if found else "other"
+
+
+def result_text(block: dict[str, object]) -> str:
+    content = block.get("content")
+    parts = content if isinstance(content, list) else [{"text": content}]
+    return "\n".join(str(part.get("text") or "") for part in parts if isinstance(part, dict))
+
+
+class GitGuardCounter:
+    """Count what the `git-guard` hook does in one session. A result names only the ID of its call, so this check keeps state."""
+
+    def __init__(self) -> None:
+        self.commands: dict[str, str] = {}
+        self.message_of: dict[str, object] = {}
+        self.blocked_message: object = None
+
+    def __call__(self, event: Event) -> Counter[str]:
+        counts: Counter[str] = Counter()
+        if typed_prompt(event):
+            self.blocked_message = None
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(message, dict) or not isinstance(content, list):
+            return counts
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if event.get("type") == "assistant" and block.get("type") == "tool_use" and block.get("name") == "Bash":
+                counts.update(self.call(block, message.get("id")))
+            elif event.get("type") == "user" and block.get("type") == "tool_result":
+                counts.update(self.result(block))
+        return counts
+
+    def call(self, block: dict[str, object], message_id: object) -> list[str]:
+        tool_input = block.get("input")
+        command = str(tool_input.get("command", "")) if isinstance(tool_input, dict) else ""
+        call_id = str(block.get("id"))
+        self.commands[call_id] = command
+        self.message_of[call_id] = message_id
+        # Claude wrote the calls of one message together, before it saw the block, so they are not a repeat.
+        repeat = self.blocked_message is not None and message_id != self.blocked_message and denied_verb(command)
+        return ["repeat"] if repeat else []
+
+    def result(self, block: dict[str, object]) -> list[str]:
+        call_id = str(block.get("tool_use_id"))
+        command = self.commands.pop(call_id, None)
+        if command is None:
+            return []
+        text = result_text(block)
+        if block.get("is_error") and text.startswith(HOOK_ERROR):
+            if GUARD_BLOCK not in text:
+                return []
+            self.blocked_message = self.message_of[call_id]
+            return ["blocked", f"blocked {guard_verb(command)}"]
+        # An error with no exit code means that a permission rule or the user refused the command.
+        verb = denied_verb(command) if not block.get("is_error") or text.startswith("Exit code") else ""
+        return ["ran", f"ran {verb}"] if verb else []
+
+
 CHECKS: dict[str, Check] = {
-    "tests": Check(count=tests_check, flagged=lambda counts: counts["flagged"] > 0),
-    "debugging": Check(count=debugging_check, flagged=lambda counts: counts["bug_words"] >= 2 and counts["table"] == 0),
-    "delegation": Check(count=delegation_check, flagged=lambda counts: counts["fresh_judgment"] + counts["plan_agent"] > 0),
-    "prose": Check(count=prose_check, flagged=lambda counts: counts["doc_edit"] > 0 and counts["gate"] == 0),
-    "reviews": Check(count=reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),
+    "tests": Check(start=lambda: tests_check, flagged=lambda counts: counts["flagged"] > 0),
+    "debugging": Check(start=lambda: debugging_check, flagged=lambda counts: counts["bug_words"] >= 2 and counts["table"] == 0),
+    "delegation": Check(start=lambda: delegation_check, flagged=lambda counts: counts["fresh_judgment"] + counts["plan_agent"] > 0),
+    "prose": Check(start=lambda: prose_check, flagged=lambda counts: counts["doc_edit"] > 0 and counts["gate"] == 0),
+    "reviews": Check(start=lambda: reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),
+    "git-guard": Check(start=GitGuardCounter, flagged=lambda counts: counts["repeat"] + counts["ran"] > 0),
 }
 
 
@@ -332,6 +433,7 @@ def audit_session(lines: Iterable[str], checks: Mapping[str, Check]) -> SessionR
     started = ""
     skipped = 0
     counts: dict[str, Counter[str]] = {name: Counter() for name in checks}
+    counters = {name: check.start() for name, check in checks.items()}
     for line in lines:
         try:
             event = json.loads(line)
@@ -347,8 +449,8 @@ def audit_session(lines: Iterable[str], checks: Mapping[str, Check]) -> SessionR
         stamp = event.get("timestamp")
         if not started and isinstance(stamp, str):
             started = stamp
-        for name, check in checks.items():
-            counts[name].update(check.count(event))
+        for name, count in counters.items():
+            counts[name].update(count(event))
     return SessionResult(started=started, skipped=skipped, counts=counts)
 
 
@@ -513,7 +615,9 @@ def totals_path() -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--projects", type=Path, default=DEFAULT_PROJECTS, help="the folder of transcripts")
-    parser.add_argument("--sessions", action="store_true", help="also print the check name and the ID of each flagged session")
+    parser.add_argument(
+        "--sessions", action="store_true", help="also print the check name, start date and ID of each flagged session, newest first"
+    )
     parser.add_argument("--split", type=date.fromisoformat, help="report the sessions before and from this date (YYYY-MM-DD), not by month")
     args = parser.parse_args(argv)
     unreadable: list[str] = []
@@ -524,9 +628,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.sessions:
         for name, check in CHECKS.items():
-            for session_id, result in current.items():
+            for session_id, result in sorted(current.items(), key=lambda item: item[1].started, reverse=True):
                 if check.flagged(result.counts[name]):
-                    print(f"{name} {session_id}")
+                    print(f"{name} {result.day or 'unknown'} {session_id}")
     totals = totals_path()
     record(current, totals)
     split = args.split.isoformat() if args.split else ""

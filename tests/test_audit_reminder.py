@@ -96,7 +96,7 @@ def run_main(totals: Path) -> str:
 
 def main_prints_the_reminder_for_a_due_file(folder: Path) -> bool:
     out = run_main(totals_with_run(folder, (datetime.now(UTC) - timedelta(days=30)).isoformat()))
-    return out.startswith("A session audit is due.") and str(audit_reminder.AUDIT) in out
+    return out.startswith("A plugin audit is due.") and str(audit_reminder.SKILL) in out and audit_reminder.SKILL.is_file()
 
 
 def main_prints_nothing_for_a_fresh_file(folder: Path) -> bool:
@@ -112,7 +112,7 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a last line cut short is due", cut_short_last_line_is_due),
     ("a last line longer than one read is read whole", long_last_line_is_read_whole),
     ("a last run with no time zone is due", naive_run_time_is_due),
-    ("main prints the reminder when the file named by SESSION_AUDIT_TOTALS is due", main_prints_the_reminder_for_a_due_file),
+    ("main names an audit skill that exists when the file named by SESSION_AUDIT_TOTALS is due", main_prints_the_reminder_for_a_due_file),
     ("main prints nothing when the file named by SESSION_AUDIT_TOTALS is fresh", main_prints_nothing_for_a_fresh_file),
 ]
 

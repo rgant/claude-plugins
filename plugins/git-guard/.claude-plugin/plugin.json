@@ -1,0 +1,7 @@
+{
+  "name": "git-guard",
+  "description": "A hook that keeps Claude from changing git state, so you stage, commit, and push yourself.",
+  "author": {
+    "name": "J Rob Gant"
+  }
+}

@@ -17,6 +17,7 @@ body:
         - statusline
         - debugging
         - delegation
+        - git-guard
     validations:
       required: true
   - type: input

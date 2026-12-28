@@ -23,8 +23,8 @@ audit_sessions = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(audit_sessions)
 
 STAMP = "2026-11-03T10:00:00Z"
-# A line that `--sessions` prints: a check name and a session ID.
-SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews) \S+$")
+# A line that `--sessions` prints: a check name, a start date, and a session ID.
+SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews|git-guard) \S+ \S+$")
 
 
 def tool_use(name: str, tool_input: dict[str, object]) -> str:
@@ -234,7 +234,7 @@ def sessions_flag_lists_bug_words_with_no_table(folder: Path) -> bool:
     with contextlib.redirect_stdout(out):
         code = run_main(folder, folder / "totals.jsonl", "--sessions")
     listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line)]
-    return code == 0 and listed == ["debugging untabled"]
+    return code == 0 and listed == ["debugging 2026-11-03 untabled"]
 
 
 def agent_calls_count_as_fork_or_fresh(_folder: Path) -> bool:
@@ -276,7 +276,7 @@ def sessions_flag_lists_fresh_judgment_and_plan_agent_calls(folder: Path) -> boo
     with contextlib.redirect_stdout(out):
         code = run_main(folder, folder / "totals.jsonl", "--sessions")
     listed = sorted(line for line in out.getvalue().splitlines() if SESSION_LINE.match(line))
-    return code == 0 and listed == ["delegation plan-agent", "delegation planned"]
+    return code == 0 and listed == ["delegation 2026-11-03 plan-agent", "delegation 2026-11-03 planned"]
 
 
 def write_fork(folder: Path, spawn_id: str, meta_text: str | None = None) -> None:
@@ -360,7 +360,7 @@ def sessions_flag_lists_test_edits_with_a_pattern(folder: Path) -> bool:
     with contextlib.redirect_stdout(out):
         code = run_main(folder, folder / "totals.jsonl", "--sessions")
     listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line)]
-    return code == 0 and listed == ["tests risky"]
+    return code == 0 and listed == ["tests 2026-11-03 risky"]
 
 
 def main_says_which_fork_has_no_spawn_call(folder: Path) -> bool:
@@ -458,7 +458,7 @@ def sessions_flag_lists_doc_edits_and_reviews(folder: Path) -> bool:
     with contextlib.redirect_stdout(out):
         run_main(folder, folder / "totals.jsonl", "--sessions")
     listed = sorted(line for line in out.getvalue().splitlines() if SESSION_LINE.match(line))
-    return listed == ["prose docs", "reviews review"]
+    return listed == ["prose 2026-11-03 docs", "reviews 2026-11-03 review"]
 
 
 def split_reports_before_and_from_a_date(folder: Path) -> bool:
@@ -487,7 +487,134 @@ def split_flag_prints_the_rows(folder: Path) -> bool:
     return code == 0 and "| before 2026-11-04 |" in out.getvalue() and "| 2026-11 |" not in out.getvalue()
 
 
+G = "git"  # A literal git verb in a shell command that writes this file would trip the git-guard hook.
+
+
+def bash_call(call_id: str, command: str, message_id: str = "") -> str:
+    """Return one transcript line for a Bash call. Each call has its own message unless *message_id* names one."""
+    block = {"type": "tool_use", "id": call_id, "name": "Bash", "input": {"command": command}}
+    message = {"id": message_id or f"msg_{call_id}", "content": [block]}
+    return json.dumps({"type": "assistant", "timestamp": STAMP, "message": message})
+
+
+def bash_result(call_id: str, text: str = "", is_error: bool = False) -> str:
+    return user_prompt([{"type": "tool_result", "tool_use_id": call_id, "content": text, "is_error": is_error}])
+
+
+def guard_block(call_id: str) -> str:
+    text = "PreToolUse:Bash hook error: [the hook command]: BLOCKED: that git subcommand mutates git state"
+    return bash_result(call_id, text, is_error=True)
+
+
+def git_guard_counts(lines: list[str]) -> dict[str, int]:
+    return dict(audit_sessions.audit_session(lines, audit_sessions.CHECKS).counts["git-guard"])
+
+
+def guard_blocks_count_by_verb(_folder: Path) -> bool:
+    lines = [
+        bash_call("a", f"cd /repo && {G} -C /repo commit -m 'add a file'"),
+        guard_block("a"),
+        user_prompt("Go on"),
+        bash_call("b", f"{G} log -- add"),
+        guard_block("b"),
+        user_prompt("Go on"),
+        bash_call("c", "tool --writebaseline"),
+        bash_result("c", "PreToolUse:Bash hook error: [the hook command]: BLOCKED: --writebaseline mass-suppresses", is_error=True),
+    ]
+    return git_guard_counts(lines) == {"blocked": 2, "blocked commit": 1, "blocked other": 1}
+
+
+def guard_block_names_the_verb_that_the_hook_denies(_folder: Path) -> bool:
+    lines = [
+        bash_call("a", f"{G} apply fix.patch && {G} push"),
+        guard_block("a"),
+        user_prompt("Go on"),
+        bash_call("b", f"{G} worktree add -Bfeature-x ../w HEAD~3"),
+        guard_block("b"),
+        user_prompt("Go on"),
+        # A folder that is a linked worktree at the time of the block can be gone at the time of the audit.
+        bash_call("c", f"{G} -C /tmp/gone-worktree commit -m x"),
+        guard_block("c"),
+    ]
+    return git_guard_counts(lines) == {"blocked": 3, "blocked push": 1, "blocked worktree": 1, "blocked commit": 1}
+
+
+def denied_command_before_the_user_replies_is_a_repeat(_folder: Path) -> bool:
+    lines = [
+        bash_call("a", f"{G} checkout a.py", "msg_1"),
+        guard_block("a"),
+        bash_call("same message", f"{G} restore a.py", "msg_1"),
+        guard_block("same message"),
+        bash_call("read-only", f"{G} status"),
+        bash_result("read-only"),
+        bash_call("repeat", f"{G} restore a.py"),
+        guard_block("repeat"),
+        user_prompt("Use the backup"),
+        bash_call("after the reply", f"{G} stash"),
+        guard_block("after the reply"),
+    ]
+    counts = git_guard_counts(lines)
+    return counts.get("repeat") == 1 and counts.get("blocked") == 4 and "ran" not in counts
+
+
+def denied_command_that_ran_counts(_folder: Path) -> bool:
+    lines = [
+        bash_call("ok", f"{G} stash"),
+        bash_result("ok", "Saved working directory"),
+        bash_call("failed", f"{G} checkout missing"),
+        bash_result("failed", "Exit code 1\nerror: pathspec", is_error=True),
+        bash_call("refused", f"{G} push"),
+        bash_result("refused", "Permission for this action was denied", is_error=True),
+        bash_call("other hook", f"{G} push"),
+        bash_result("other hook", "PreToolUse:Bash hook error: [other]: no", is_error=True),
+        bash_call("read-only", f"{G} diff"),
+        bash_result("read-only"),
+        bash_call("no result", f"{G} push"),
+    ]
+    return git_guard_counts(lines) == {"ran": 2, "ran stash": 1, "ran checkout": 1}
+
+
+def guard_state_does_not_pass_to_the_next_session(_folder: Path) -> bool:
+    git_guard_counts([bash_call("a", f"{G} stash"), guard_block("a")])
+    return git_guard_counts([bash_call("b", f"{G} stash"), guard_block("b")]) == {"blocked": 1, "blocked stash": 1}
+
+
+def sessions_flag_lists_guard_repeats_and_misses(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    blocked = [bash_call("a", f"{G} stash"), guard_block("a")]
+    sessions = {
+        "blocked-once": blocked,
+        "repeated": [*blocked, bash_call("b", f"{G} stash"), guard_block("b")],
+        "ran": [bash_call("a", f"{G} stash"), bash_result("a")],
+    }
+    for name, lines in sessions.items():
+        (project / f"{name}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = sorted(line for line in out.getvalue().splitlines() if SESSION_LINE.match(line))
+    return listed == ["git-guard 2026-11-03 ran", "git-guard 2026-11-03 repeated"]
+
+
+def sessions_flag_lists_the_newest_session_first(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    line = tool_use("Write", {"file_path": "/repo/README.md", "content": "x"})
+    undated = json.loads(line)
+    del undated["timestamp"]
+    (project / "a-old.jsonl").write_text(line.replace(STAMP, "2026-11-01T10:00:00Z") + "\n", encoding="utf-8")
+    (project / "b-new.jsonl").write_text(line.replace(STAMP, "2026-11-20T10:00:00Z") + "\n", encoding="utf-8")
+    (project / "c-undated.jsonl").write_text(json.dumps(undated) + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line)]
+    return listed == ["prose 2026-11-20 b-new", "prose 2026-11-01 a-old", "prose unknown c-undated"]
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
+    ("a git-guard block names the verb that the hook denies", guard_block_names_the_verb_that_the_hook_denies),
     ("a Write to a test file counts the pattern", write_to_test_file_counts_the_pattern),
     ("an Edit counts only the added lines", edit_counts_only_added_lines),
     ("an Edit of a file that is not a test counts nothing", edit_of_other_file_counts_nothing),
@@ -526,6 +653,12 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("--sessions lists a doc edit with no gate and a review with no doc finding", sessions_flag_lists_doc_edits_and_reviews),
     ("--split puts each dated session on its side, and an undated one in its own row", split_reports_before_and_from_a_date),
     ("--split prints the before and from rows, not months", split_flag_prints_the_rows),
+    ("a git-guard block counts by its verb, and a --writebaseline block does not", guard_blocks_count_by_verb),
+    ("a denied command after a block and before a user reply is a repeat", denied_command_before_the_user_replies_is_a_repeat),
+    ("a denied command that ran counts, and a refused one does not", denied_command_that_ran_counts),
+    ("a block in one session does not make a repeat in the next", guard_state_does_not_pass_to_the_next_session),
+    ("--sessions lists a git-guard repeat and a denied command that ran", sessions_flag_lists_guard_repeats_and_misses),
+    ("--sessions lists the newest session first, and one with no date last", sessions_flag_lists_the_newest_session_first),
 ]
 
 
