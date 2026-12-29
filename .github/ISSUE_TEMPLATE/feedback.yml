@@ -18,6 +18,7 @@ body:
         - debugging
         - delegation
         - git-guard
+        - accessibility
     validations:
       required: true
   - type: input

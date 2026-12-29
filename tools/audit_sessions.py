@@ -35,6 +35,25 @@ see work that Claude loses outside git, or a git form that the hook does not kno
 that Claude, after a block, reached the same undo another way, as with `git show HEAD:<file>` into
 the file.
 
+The `accessibility` check counts each `Write` and `Edit` of a UI file as `ui_edit`, and each time
+that the hook of the `accessibility` plugin added its guide as `guide_load`. A session with a UI
+edit and no guide load is a reason to read it, because the hook can be broken. A session from before
+the plugin was installed has no guide load either, so its flag is a false alarm. `edit_before_guide`
+counts the UI edits that came before the first guide load, because the guide cannot help them. A
+session with no guide load adds nothing to it. `guided_session` counts a session or a subagent with a
+guide load once, but a compact can add a second `guide_load`. The hook runs after the call, so a session that starts
+with an edit always adds one. `page_change` counts a UI edit that adds a page change without a
+reload, `focus_move` one that moves focus, and `page_title` one that sets the title. A session with a
+page change that never moves focus or never sets the title is a reason to read it, because the guide
+asks for both. The check knows a page change by a call of the browser, so it misses the navigation of
+a framework router. The check tests a script by the lines that the edit adds, because the file can
+change after the session. So it misses an edit whose added lines hold no such code. It also misses
+each edit through Bash, and it counts an edit that failed.
+
+Each record keeps the model of the session, which is the model of its first reply. `--by-model` adds
+the model to each row, so a reader can see whether a guide still fits a new model. An older record
+has no model, and it counts as `unknown`.
+
 Each record keeps the date that a session started. `--split DATE` reports the sessions before that
 date and the sessions from that date in two rows, so a reader can compare the sessions before and
 after a guide change. A record that holds only a month goes to its own row when the date splits
@@ -75,6 +94,7 @@ DEFAULT_TOTALS = Path.home() / ".claude" / "session-audit" / "totals.jsonl"
 TOTALS_VARIABLE = "SESSION_AUDIT_TOTALS"
 
 GUARD_HOOK = Path(__file__).resolve().parent.parent / "plugins" / "git-guard" / "hooks" / "block-unsafe-commands.py"
+GUIDE_HOOK = Path(__file__).resolve().parent.parent / "plugins" / "accessibility" / "hooks" / "guide-hook.py"
 HOOK_ERROR = "PreToolUse:Bash hook error"
 GUARD_BLOCK = "BLOCKED: that git subcommand"
 
@@ -122,6 +142,13 @@ NOT_A_DOC = re.compile(r"(?:^|/)(?:CLAUDE|AGENTS|GEMINI)\.md$|/\.claude/|^/(?:pr
 # `cat` of the script reads it, and does not run it.
 GATE_SCRIPT = re.compile(r"(?:^|[;&|(]\s*|\b(?:uv run|python3?)\b[^;&|\n]*?\s)[\"']?(?:[^\s\"']*/)?check_prose\.py\b")
 GATE_SKILL = "writing:prose-gate"
+PAGE_CHANGE_SIGNS = {
+    "page_change": re.compile(r"\bhistory\.pushState\(|\b(?:popstate|hashchange)\b"),
+    "focus_move": re.compile(r"\.focus\("),
+    "page_title": re.compile(r"\bdocument\.title\s*=(?!=)|<title\b"),
+}
+# The `<title>` of an icon is not the title of the page.
+SVG = re.compile(r"<svg\b.*?</svg>", re.DOTALL)
 # A code review ends its reply with a fenced JSON array of findings.
 FINDINGS_BLOCK = re.compile(r"```json\s*(\[.*?\])\s*```", re.DOTALL)
 # Text that Claude Code adds to a prompt, which the user did not type.
@@ -143,6 +170,7 @@ class SessionResult:
     started: str
     skipped: int
     counts: dict[str, Counter[str]] = field(default_factory=dict)
+    model: str = "unknown"
 
     @property
     def month(self) -> str:
@@ -335,17 +363,18 @@ def reviews_check(event: Event) -> Counter[str]:
     return +counts
 
 
-def load_guard() -> ModuleType:
-    """Load the `git-guard` hook as a module, because the audit must deny the same commands as the hook."""
-    spec = importlib.util.spec_from_file_location("git_guard_hook", GUARD_HOOK)
+def load_hook(name: str, path: Path) -> ModuleType:
+    """Load a hook script as a module, because the audit must judge a call by the same code as the hook."""
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {GUARD_HOOK}")
+        raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-GUARD = load_guard()
+GUARD = load_hook("git_guard_hook", GUARD_HOOK)
+UI_GUIDE = load_hook("accessibility_guide_hook", GUIDE_HOOK)
 GUARD_VERB = re.compile(rf"{GUARD.GIT}{GUARD.GLOBAL_OPTIONS}{GUARD.GAP}({'|'.join(GUARD.DENIED_FORMS)})(?![\w/-]|\.\w)")
 
 
@@ -418,6 +447,60 @@ class GitGuardCounter:
         return ["ran", f"ran {verb}"] if verb else []
 
 
+def edits_ui(name: str, tool_input: dict[str, object], cwd: str) -> bool:
+    """Answer whether a call edits a UI file. The added lines judge a script, because the file can change after the session."""
+    path = tool_input.get("file_path")
+    if name not in {"Write", "Edit"} or not isinstance(path, str):
+        return False
+    if path.endswith(UI_GUIDE.SCRIPT_SUFFIXES):
+        return not UI_GUIDE.in_skipped_folder(path, cwd) and UI_GUIDE.holds_ui_code("\n".join(added_lines(name, tool_input)))
+    return UI_GUIDE.is_ui_path(path, cwd)
+
+
+class AccessibilityCounter:
+    """Count the UI edits of one session, what they do to a page change, and the guide loads. The order matters, so it keeps state."""
+
+    def __init__(self) -> None:
+        self.guided = False
+        self.unguided_edits = 0
+
+    def __call__(self, event: Event) -> Counter[str]:
+        counts: Counter[str] = Counter()
+        cwd = event.get("cwd")
+        for name, tool_input in tool_uses(event):
+            if not edits_ui(name, tool_input, cwd if isinstance(cwd, str) else ""):
+                continue
+            counts["ui_edit"] += 1
+            self.unguided_edits += not self.guided
+            added = SVG.sub("", "\n".join(added_lines(name, tool_input)))
+            for key, pattern in PAGE_CHANGE_SIGNS.items():
+                counts[key] += pattern.search(added) is not None
+        attachment = event.get("attachment")
+        if isinstance(attachment, dict) and attachment.get("type") == "hook_additional_context":
+            content = attachment.get("content")
+            texts = content if isinstance(content, list) else [content]
+            if any(isinstance(text, str) and text.startswith(UI_GUIDE.GUIDE_HEADER) for text in texts):
+                counts["guide_load"] += 1
+                counts["guided_session"] += not self.guided
+                counts["edit_before_guide"] += self.unguided_edits
+                self.unguided_edits = 0
+                self.guided = True
+        return +counts
+
+
+def accessibility_flag(counts: Counter[str]) -> bool:
+    """Answer whether the guide did not load, or whether a page change lacks a part that the guide asks for."""
+    unguided = counts["ui_edit"] > 0 and counts["guide_load"] == 0
+    return unguided or (counts["page_change"] > 0 and not (counts["focus_move"] and counts["page_title"]))
+
+
+def reply_model(event: Event) -> str:
+    """Return the model of a reply, or an empty string. Claude Code writes `<synthetic>` for a reply that no model wrote."""
+    message = event.get("message")
+    model = message.get("model") if event.get("type") == "assistant" and isinstance(message, dict) else None
+    return model if isinstance(model, str) and model != "<synthetic>" else ""
+
+
 CHECKS: dict[str, Check] = {
     "tests": Check(start=lambda: tests_check, flagged=lambda counts: counts["flagged"] > 0),
     "debugging": Check(start=lambda: debugging_check, flagged=lambda counts: counts["bug_words"] >= 2 and counts["table"] == 0),
@@ -425,12 +508,14 @@ CHECKS: dict[str, Check] = {
     "prose": Check(start=lambda: prose_check, flagged=lambda counts: counts["doc_edit"] > 0 and counts["gate"] == 0),
     "reviews": Check(start=lambda: reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),
     "git-guard": Check(start=GitGuardCounter, flagged=lambda counts: counts["repeat"] + counts["ran"] > 0),
+    "accessibility": Check(start=AccessibilityCounter, flagged=accessibility_flag),
 }
 
 
 def audit_session(lines: Iterable[str], checks: Mapping[str, Check]) -> SessionResult:
     """Run each check over each event of one transcript."""
     started = ""
+    model = ""
     skipped = 0
     counts: dict[str, Counter[str]] = {name: Counter() for name in checks}
     counters = {name: check.start() for name, check in checks.items()}
@@ -449,9 +534,10 @@ def audit_session(lines: Iterable[str], checks: Mapping[str, Check]) -> SessionR
         stamp = event.get("timestamp")
         if not started and isinstance(stamp, str):
             started = stamp
+        model = model or reply_model(event)
         for name, count in counters.items():
             counts[name].update(count(event))
-    return SessionResult(started=started, skipped=skipped, counts=counts)
+    return SessionResult(started=started, skipped=skipped, counts=counts, model=model or "unknown")
 
 
 def transcripts(projects: Path) -> Iterator[tuple[str, Path]]:
@@ -529,6 +615,7 @@ def record(sessions: Mapping[str, SessionResult], totals: Path) -> None:
         session_id: {
             "month": result.month,
             "day": result.day,
+            "model": result.model,
             "skipped": result.skipped,
             "counts": {name: dict(counts) for name, counts in result.counts.items()},
         }
@@ -556,7 +643,9 @@ def recorded_sessions(totals: Path) -> dict[str, SessionResult]:
                 for session_id, entry in entries.items():
                     counts = {name: Counter(values) for name, values in entry["counts"].items()}
                     started = entry.get("day") or entry["month"]
-                    sessions[session_id] = SessionResult(started=started, skipped=entry["skipped"], counts=counts)
+                    sessions[session_id] = SessionResult(
+                        started=started, skipped=entry["skipped"], counts=counts, model=entry.get("model", "unknown")
+                    )
             except ValueError, KeyError, TypeError, AttributeError:
                 continue
     return sessions
@@ -575,11 +664,15 @@ def period(result: SessionResult, split: str) -> str:
     return f"before {split}" if result.month < split[:7] else f"from {split}"
 
 
-def monthly(results: Iterable[SessionResult], split: str = "") -> dict[str, MonthTotals]:
-    """Sum the sessions for each month, or for each side of *split*. For each key of a check, count the sessions above 0 and the sum."""
+def monthly(results: Iterable[SessionResult], split: str = "", by_model: bool = False) -> dict[str, MonthTotals]:
+    """Sum the sessions for each month, or for each side of *split*, and for each model if *by_model*.
+
+    For each key of a check, count the sessions above 0 and the sum.
+    """
     months: dict[str, MonthTotals] = {}
     for result in results:
-        month = months.setdefault(period(result, split), MonthTotals())
+        row = f"{period(result, split)} {result.model}" if by_model else period(result, split)
+        month = months.setdefault(row, MonthTotals())
         month.sessions += 1
         month.skipped += result.skipped
         for name, counts in result.counts.items():
@@ -619,6 +712,7 @@ def main(argv: list[str] | None = None) -> int:
         "--sessions", action="store_true", help="also print the check name, start date and ID of each flagged session, newest first"
     )
     parser.add_argument("--split", type=date.fromisoformat, help="report the sessions before and from this date (YYYY-MM-DD), not by month")
+    parser.add_argument("--by-model", action="store_true", help="give each model its own row")
     args = parser.parse_args(argv)
     unreadable: list[str] = []
     uncut: list[str] = []
@@ -634,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
     totals = totals_path()
     record(current, totals)
     split = args.split.isoformat() if args.split else ""
-    print(report(monthly(recorded_sessions(totals).values(), split), CHECKS))
+    print(report(monthly(recorded_sessions(totals).values(), split, args.by_model), CHECKS))
     for session_id in unreadable:
         print(f"Could not read the transcript of session {session_id}.")
     for session_id in uncut:

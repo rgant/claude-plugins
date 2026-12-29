@@ -108,7 +108,8 @@ reply is one message. The grader finds the table with the same pattern as
 
 Each cell gives the runs that passed. The runs used Claude Code 2.1.339 on
 2026-12-07. The `-clear` case ran with `--ablation none`, so it has no run
-without the plugin.
+without the plugin. The whole suite cost $0.56 on Sonnet and $1.20 on Opus, at
+the list price estimate. The runs kept no trace, so their model IDs are unknown.
 
 | Case                   | Sonnet, with | Sonnet, without | Opus, with | Opus, without |
 | ---------------------- | ------------ | --------------- | ---------- | ------------- |

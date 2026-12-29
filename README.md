@@ -26,16 +26,19 @@ Install only the plugins you want. Each plugin works on its own.
   to a fork or to a fresh subagent. A hook loads its core guide in each session.
 - [git-guard](plugins/git-guard/) keeps Claude from changing git state, so you
   stage, commit, and push yourself. A hook blocks each such Bash command.
+- [accessibility](plugins/accessibility/) holds a short accessibility guide. A
+  hook loads it when Claude first works on a UI file. If the project lacks an
+  accessibility linter or an axe scan, Claude suggests one.
 
 A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing`, `reviews`, `debugging`, `delegation`, and `git-guard` plugins run
-their Python scripts through [uv](https://docs.astral.sh/uv/), with Python 3.14
-or later. Install uv first. Then run `uv python install 3.14` before your first
-session. A hook has a short timeout, and a download can take longer. The
-`statusline` plugin needs `jq`.
+The `writing`, `reviews`, `debugging`, `delegation`, `git-guard`, and
+`accessibility` plugins run their Python scripts through
+[uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first.
+Then run `uv python install 3.14` before your first session. A hook has a short
+timeout, and a download can take longer. The `statusline` plugin needs `jq`.
 
 A Gemini review from the `reviews` plugin needs `jq` and the agy (Antigravity)
 CLI, signed in to a Google account. A Gemini review runs inside the repository
@@ -90,15 +93,16 @@ A plugin cannot load a `CLAUDE.md`. Rob's shared rules are in
 ## Session audit
 
 [tools/audit_sessions.py](tools/audit_sessions.py) counts, for each month, how
-the sessions follow the guides of the `writing`, `debugging`, `delegation`, and
-`reviews` plugins. It reads the transcripts in `~/.claude/projects`, and it
-appends counts, with no transcript text, to
+the sessions follow the guides of the `writing`, `debugging`, `delegation`,
+`reviews`, and `accessibility` plugins. It reads the transcripts in
+`~/.claude/projects`, and it appends counts, with no transcript text, to
 `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add `--sessions` to
 list each flagged session, newest first, as the check name, the start date, and
 the session ID. To compare the sessions before and after a guide change, add
 `--split YYYY-MM-DD` with the date of the change. A record from before the audit
 kept dates has only a month, so a split inside that month puts it in its own
-row.
+row. To give each model its own row, add `--by-model`. A guide that helps one
+model can be useless to the next one.
 
 The audit also counts what the `git-guard` hook does:
 

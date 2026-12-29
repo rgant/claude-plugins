@@ -1,0 +1,7 @@
+{
+  "name": "accessibility",
+  "description": "Loads a short accessibility guide on UI work, and suggests an accessibility linter and an axe scan to a project that lacks them.",
+  "author": {
+    "name": "J Rob Gant"
+  }
+}

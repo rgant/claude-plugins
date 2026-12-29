@@ -1,0 +1,29 @@
+{
+  "description": "Accessibility guide: add the guide to the context of each agent that works on UI files.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Read|Write|Edit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --quiet --python \">=3.14\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guide-hook.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --quiet --python \">=3.14\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guide-hook.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

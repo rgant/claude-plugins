@@ -160,6 +160,11 @@ runs used Claude Code 2.1.339 on 2026-12-07. The other runs used Claude Code
 2.1.348 on 2026-12-15. A "not run" cell is an arm that the run left out with
 `--ablation none`, or a model that the run did not use.
 
+The runs of 2026-12-29 used `claude-sonnet-5-6`. The earlier runs kept no trace,
+so their model IDs are unknown. The mean list price of a saved run is $0.049 on
+Sonnet and $0.103 on Opus. At that price, the public suite with 3 runs in both
+arms costs about $2.93 on Sonnet and $6.15 on Opus.
+
 | Case                   | Sonnet, with | Sonnet, without | Opus, with | Opus, without |
 | ---------------------- | ------------ | --------------- | ---------- | ------------- |
 | `color-token-find`     | 3/3          | 0/3             | 3/3        | 3/3           |

@@ -34,6 +34,11 @@
       "name": "git-guard",
       "source": "./plugins/git-guard",
       "description": "A hook that keeps Claude from changing git state, so you stage, commit, and push yourself."
+    },
+    {
+      "name": "accessibility",
+      "source": "./plugins/accessibility",
+      "description": "Loads a short accessibility guide on UI work, and suggests an accessibility linter and an axe scan to a project that lacks them."
     }
   ]
 }

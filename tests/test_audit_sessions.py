@@ -24,7 +24,7 @@ SPEC.loader.exec_module(audit_sessions)
 
 STAMP = "2026-11-03T10:00:00Z"
 # A line that `--sessions` prints: a check name, a start date, and a session ID.
-SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews|git-guard) \S+ \S+$")
+SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews|git-guard|accessibility) \S+ \S+$")
 
 
 def tool_use(name: str, tool_input: dict[str, object]) -> str:
@@ -613,6 +613,144 @@ def sessions_flag_lists_the_newest_session_first(folder: Path) -> bool:
     return listed == ["prose 2026-11-20 b-new", "prose 2026-11-01 a-old", "prose unknown c-undated"]
 
 
+def guide_load(*texts: str, kind: str = "hook_additional_context") -> str:
+    """Return the attachment line that Claude Code writes when hooks add context, with one text for each hook."""
+    return json.dumps({"type": "attachment", "timestamp": STAMP, "attachment": {"type": kind, "content": list(texts)}})
+
+
+GUIDE_CONTEXT = (
+    "The accessibility plugin adds this guide, because you work on a UI file. The file /x/accessibility-core.md holds the guide."
+)
+
+
+def accessibility_counts(lines: list[str]) -> dict[str, int]:
+    return dict(audit_sessions.audit_session(lines, audit_sessions.CHECKS).counts["accessibility"])
+
+
+def ui_edits_and_guide_loads_count(_folder: Path) -> bool:
+    lines = [
+        tool_use("Write", {"file_path": "/r/src/Card.tsx", "content": "export {}"}),
+        tool_use("Edit", {"file_path": "/r/src/card.css", "old_string": "a", "new_string": "b"}),
+        tool_use("Edit", {"file_path": "/r/src/card.ts", "old_string": "a", "new_string": "return html`<p></p>`"}),
+        tool_use("Edit", {"file_path": "/r/src/nav.js", "old_string": "a", "new_string": "document.title = title;"}),
+        guide_load("Another hook adds this text.", GUIDE_CONTEXT),
+        json.dumps({**json.loads(tool_use("Edit", {"file_path": "/a/build/app/Card.tsx", "new_string": "b"})), "cwd": "/a/build/app"}),
+        guide_load(GUIDE_CONTEXT),
+    ]
+    others = [
+        tool_use("Edit", {"file_path": "/r/src/card.ts", "old_string": "return html`<p></p>`", "new_string": "return 1"}),
+        tool_use("Edit", {"file_path": "/r/node_modules/a/nav.js", "old_string": "a", "new_string": "document.title = title;"}),
+        tool_use("Write", {"file_path": "/r/main.py", "content": "document.title"}),
+        tool_use("Read", {"file_path": "/r/src/Card.tsx"}),
+        tool_use("Bash", {"command": "cat src/Card.tsx"}),
+        guide_load("Another hook adds this text."),
+        guide_load(f"Another hook quotes the guide. {GUIDE_CONTEXT}"),
+        guide_load(GUIDE_CONTEXT, kind="hook_success"),
+    ]
+    expected = {"ui_edit": 5, "guide_load": 2, "guided_session": 1, "edit_before_guide": 4, "page_title": 1}
+    return accessibility_counts(lines) == expected and accessibility_counts(others) == {}
+
+
+def page_change_parts_count(_folder: Path) -> bool:
+    router = "history.pushState(null, '', url);\nmain.focus();\ndocument.title = page.title;\n"
+    lines = [
+        tool_use("Write", {"file_path": "/r/src/router.ts", "content": router}),
+        tool_use("Edit", {"file_path": "/r/src/App.tsx", "old_string": "a", "new_string": "window.addEventListener('popstate', show)"}),
+        tool_use("Edit", {"file_path": "/r/src/Page.tsx", "old_string": "a", "new_string": "<title>{title}</title>"}),
+        tool_use("Edit", {"file_path": "/r/src/Tab.tsx", "old_string": "a", "new_string": "if (document.title === title) return;"}),
+        tool_use(
+            "Edit",
+            {
+                "file_path": "/r/src/hash.ts",
+                "old_string": "a",
+                "new_string": "window.onhashchange = show; addEventListener('hashchange', show)",
+            },
+        ),
+        tool_use("Edit", {"file_path": "/r/src/focus.ts", "old_string": "a", "new_string": "main.tabIndex = -1;\nmain.focus();"}),
+        tool_use(
+            "Edit",
+            {"file_path": "/r/src/Tabs.tsx", "old_string": "a", "new_string": "history.replaceState(null, '', url); autofocus(tab);"},
+        ),
+        tool_use(
+            "Edit", {"file_path": "/r/src/Icon.tsx", "old_string": "a", "new_string": "<svg viewBox='0 0 9 9'>\n<title>Find</title></svg>"}
+        ),
+        tool_use("Write", {"file_path": "/r/notes.md", "content": router}),
+    ]
+    expected = {"ui_edit": 8, "page_change": 3, "focus_move": 2, "page_title": 2}
+    return accessibility_counts(lines) == expected
+
+
+def sessions_flag_lists_page_changes_that_break_the_rule(folder: Path) -> bool:
+    change = "history.pushState(null, '', url);"
+    texts = {
+        "complete": change + " main.focus(); document.title = t;",
+        "no-focus": change + " document.title = t;",
+        "no-title": change + " main.focus();",
+    }
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    for name, text in texts.items():
+        edit = tool_use("Write", {"file_path": "/r/src/router.ts", "content": text})
+        (project / f"{name}.jsonl").write_text(guide_load(GUIDE_CONTEXT) + "\n" + edit + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = {line.split()[-1] for line in out.getvalue().splitlines() if SESSION_LINE.match(line)}
+    return code == 0 and listed == {"no-focus", "no-title"}
+
+
+def sessions_flag_lists_ui_edits_with_no_guide(folder: Path) -> bool:
+    edit = tool_use("Write", {"file_path": "/r/src/Card.tsx", "content": "export {}"})
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    (project / "unguided.jsonl").write_text(edit + "\n", encoding="utf-8")
+    (project / "guided.jsonl").write_text(guide_load(GUIDE_CONTEXT) + "\n" + edit + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line)]
+    return code == 0 and listed == ["accessibility 2026-11-03 unguided"]
+
+
+def model_reply(model: str) -> str:
+    return json.dumps({"type": "assistant", "timestamp": STAMP, "message": {"model": model, "content": []}})
+
+
+def session_model_is_the_first_real_one(_folder: Path) -> bool:
+    lines = [user_prompt("hi"), model_reply("<synthetic>"), model_reply("claude-opus-5-6"), model_reply("claude-haiku-5-5")]
+    return (
+        audit_sessions.audit_session(lines, audit_sessions.CHECKS).model == "claude-opus-5-6"
+        and audit_sessions.audit_session([user_prompt("hi")], audit_sessions.CHECKS).model == "unknown"
+    )
+
+
+def by_model_splits_each_row(folder: Path) -> bool:
+    """An older record has no model, and `--by-model` works with and without `--split`."""
+    totals = folder / "totals.jsonl"
+    old = {"month": "2026-10", "day": "2026-10-05", "skipped": 0, "counts": {}}
+    totals.write_text(json.dumps({"run": "2026-10-06", "sessions": {"old": old}}) + "\n", encoding="utf-8")
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    for name, model in (("a", "claude-opus-5-6"), ("b", "claude-sonnet-5-6"), ("c", "claude-sonnet-5-6")):
+        (project / f"{name}.jsonl").write_text(model_reply(model) + "\n", encoding="utf-8")
+    rows: list[list[str]] = []
+    for flags in (["--by-model"], ["--by-model", "--split", "2026-11-01"]):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run_main(folder, totals, *flags)
+        table = out.getvalue().split("## tests")[1].split("##")[0]
+        rows.append(
+            [
+                " ".join(line.split("|")[1:3]).strip()
+                for line in table.splitlines()
+                if line.startswith("| 20") or line.startswith(("| before", "| from"))
+            ]
+        )
+    months = ["2026-10 unknown   1", "2026-11 claude-opus-5-6   1", "2026-11 claude-sonnet-5-6   2"]
+    sides = ["before 2026-11-01 unknown   1", "from 2026-11-01 claude-opus-5-6   1", "from 2026-11-01 claude-sonnet-5-6   2"]
+    return rows == [months, sides]
+
+
 CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a git-guard block names the verb that the hook denies", guard_block_names_the_verb_that_the_hook_denies),
     ("a Write to a test file counts the pattern", write_to_test_file_counts_the_pattern),
@@ -658,6 +796,12 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a denied command that ran counts, and a refused one does not", denied_command_that_ran_counts),
     ("a block in one session does not make a repeat in the next", guard_state_does_not_pass_to_the_next_session),
     ("--sessions lists a git-guard repeat and a denied command that ran", sessions_flag_lists_guard_repeats_and_misses),
+    ("a UI edit and a guide load count, and other files and hooks do not", ui_edits_and_guide_loads_count),
+    ("a page change, its focus and its title count", page_change_parts_count),
+    ("--sessions lists a page change with no focus or no title", sessions_flag_lists_page_changes_that_break_the_rule),
+    ("--sessions lists a session with a UI edit and no guide", sessions_flag_lists_ui_edits_with_no_guide),
+    ("the model of a session is its first real one, or unknown", session_model_is_the_first_real_one),
+    ("--by-model gives each model its own row, and an older record is unknown", by_model_splits_each_row),
     ("--sessions lists the newest session first, and one with no date last", sessions_flag_lists_the_newest_session_first),
 ]
 
