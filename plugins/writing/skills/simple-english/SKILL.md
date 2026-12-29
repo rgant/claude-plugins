@@ -25,7 +25,7 @@ metadata:
 
 # Simple English: Write Like an Aerospace Manual
 
-This skill adapts the `simple-english` skill of [AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), under the MIT license. [LICENSE-SimpleEnglish](../../LICENSE-SimpleEnglish) holds its copyright and permission notice.
+This skill adapts the `simple-english` skill of [AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), under the MIT license. [LICENSE-SimpleEnglish](../../LICENSE-SimpleEnglish) holds its copyright and permission notice. The rule about uncertainty comes from [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), under the MIT license in [LICENSE-asd-ste100-skill](../../LICENSE-asd-ste100-skill).
 
 Write procedural text with the rules of ASD-STE100 Simplified Technical English. STE is the controlled language that aerospace and defense manufacturers use for maintenance documentation. The rules exist so that a tired reader who is not a native English speaker cannot misread an instruction. They remove the usual signs of AI-generated text as a side effect: long sentences, synonym rotation, hedges, filler, and decorative clauses.
 
@@ -223,15 +223,28 @@ Known part-of-speech rulings, useful as patterns:
 
 ### The modal ladder
 
-| You wrote                         | STE writes                                                                                                                   |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| should (requirement)              | must                                                                                                                         |
-| should (recommendation)           | The action and its condition: "If X, do Y."                                                                                  |
-| may / might / could (possibility) | can                                                                                                                          |
-| may (permission)                  | can                                                                                                                          |
-| would (hypothetical)              | Restructure: "If X occurs, Y occurs." In an explanation, keep it for a case that is not real (`guides/explanations.md`, R2). |
+| You wrote                          | STE writes                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| should (requirement)               | must                                                                                                                         |
+| should (recommendation)            | The action and its condition: "If X, do Y."                                                                                  |
+| may / might / could (possibility)  | can                                                                                                                          |
+| may have / might have / could have | Say what is not known. See "Keep the uncertainty" below.                                                                     |
+| may (permission)                   | can                                                                                                                          |
+| would (hypothetical)               | Restructure: "If X occurs, Y occurs." In an explanation, keep it for a case that is not real (`guides/explanations.md`, R2). |
 
 This ladder is for a procedure. An explanation keeps `would` and `could` for a case that is not real, and `might` for an uncertain outcome. Rule R2 of `${CLAUDE_PLUGIN_ROOT}/guides/explanations.md` gives examples.
+
+### Keep the uncertainty
+
+A hedge about a fact is content, so a rewrite that deletes the hedge makes a different claim. `can` fits a general possibility, as in "a restart can drop the task". It does not fit one event that is not certain.
+
+- If the source is not certain, say what is not known.
+- Never turn a possibility into a fact.
+- Never add a cause, a number, or a frequency that the source does not give.
+
+**Before:** `The request may have failed`. **Wrong:** The request failed. **After:** It is not known if the request failed. **In an explanation:** The request might have failed.
+
+A hedge that carries no uncertainty, as in `this may potentially help to improve`, is filler. Delete it.
 
 ### Slop-to-simple substitutions
 
@@ -299,12 +312,13 @@ Same rules, different targets. Full adaptations in `references/use-cases.md`:
 
 ## Self-Check Before You Deliver
 
-This step is not optional. Run these four checks on your draft:
+This step is not optional. Run these checks on your draft:
 
 1. Count words in your three longest sentences. Split an instruction over 20 words. If an explanation runs over 25 words, read it again. If it holds separate facts, split it.
 2. Search your draft for: `'ll`, `'re`, `'s` (contraction), `has been`, `have been`, `should`, `-ing` verbs after a comma, semicolons. A message between people (a review body, a PR comment, a chat message) can keep its contractions and progressive verbs. An explanation in it can also keep present perfect verbs and `should`.
 3. Search for every `if` and `when`. Each one stands at the START of its sentence, before the command. "Increase the timeout if the network is slow" → "If the network is slow, increase the timeout."
 4. Search for the verbs you did NOT pick in Your Task step 3 (the check/verify/confirm set). Replace every hit with your chosen verb.
+5. In a rewrite, find each hedge in the source. Make sure that the draft keeps each real uncertainty and adds no new fact.
 
 Fix what you find, then deliver. For a full audit, run `references/checklist.md`.
 

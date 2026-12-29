@@ -26,7 +26,7 @@ Mode: descriptive. Simple past only. A timeline in the present perfect, such as 
 
 > **Before:** `We have identified an issue that may have impacted some users' ability to access the service`. **After:** Between 14:02 and 14:31 UTC, 12% of requests failed. A deploy at 14:00 removed the cache warmup step.
 
-STE bans hedges such as `may have impacted`. The report states what is known, and it says "unknown" for the rest. This reads more honest because it is.
+STE has no `may have impacted`, so the report states the uncertainty as a fact: it says what is known, and it says "unknown" for the rest. Take each number and each cause from the evidence. If you have no evidence, write that the effect is unknown.
 
 ## Commit messages and PR descriptions
 

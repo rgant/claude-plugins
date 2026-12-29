@@ -502,6 +502,9 @@ In an explanation, these checks are advisory. Each one asks a person to read the
 - `LENGTH-READ`: a sentence over 25 words. If it carries one line of reasoning, keep it whole.
 - `EM-DASH-READ`: an em dash.
 - `ING-READ`: an "-ing" word that can be a modifier, as in "are working documents".
+- `PASSIVE`: a passive verb. If you know who acts, name the actor.
+- `NOMINALIZATION`: an action in a noun, as in "perform an analysis". If a verb says it, use the verb.
+- `PHRASAL-VERB`: a soft two-word verb, as in "spin up". If a plain verb says it, use the plain verb.
 - `COUNT-READ` for `both` or a count in a message, `PRIOR-STATE`, `HEDGE`, `INTENSIFIER`, and `TRAILING-CONDITION`.
 
 ## Sources quoted

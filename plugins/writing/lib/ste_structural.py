@@ -17,6 +17,14 @@ Groups:
     filler      A phrase that carries no fact.
     hedge       A qualifier that dodges the ban on `should` and `might`.
     intensifier Empty emphasis.
+    phrasal_verb    A soft two-word verb that has a plain one-word form.
+    nominalization  An action that a noun hides behind "perform" or "conduct".
+
+PHRASAL_VERB, NOMINALIZATION, and the idea of ROTATION_GROUPS come from
+github.com/danyuchn/asd-ste100-skill, file scripts/ste-lint.py, MIT license.
+The full notice is in `plugins/writing/LICENSE-asd-ste100-skill`.
+
+`rotations` is separate, because it compares words across a whole document.
 
 The DIRTY fixture at the end of this file breaks every group once. Read it for
 an example of each.
@@ -80,6 +88,46 @@ INTENSIFIER = re.compile(
     re.IGNORECASE,
 )
 
+PHRASAL_VERB = re.compile(
+    r"\b(sp[iu]n(s|ning)?\s+up|reach(es|ed|ing)?\s+out|kick(s|ed|ing)?\s+off|"
+    r"circl(e|es|ed|ing)\s+back|touch(es|ed|ing)?\s+base)\b",
+    re.IGNORECASE,
+)
+
+NOMINALIZATION = re.compile(
+    r"\b(perform(s|ed|ing)?|conduct(s|ed|ing)?|carr(y|ies|ied|ying)\s+out)\s+(an?|the)\s+"
+    r"\w+(tion|sion|ment|ance|ence|ysis)\b",
+    re.IGNORECASE,
+)
+
+# Verbs that writers rotate for one action. `ste_lint.ROTATION_SETS` holds the check and config sets.
+# A verb that is often another part of speech, such as "change", "correct", or "use", stays out.
+# A word after a determiner is a noun or a modifier, as in "at the start", so it does not count.
+_NOT_NOUN = "".join(rf"(?<!\b{word}\s)" for word in ("a", "an", "the", "this", "each", "no", "its", "at"))
+ROTATION_GROUPS = tuple(
+    {verb: re.compile(rf"{_NOT_NOUN}\b({forms})\b", re.IGNORECASE) for verb, forms in group.items()}
+    for group in (
+        {"delete": r"delet(e[sd]?|ing)", "remove": r"remov(e[sd]?|ing)", "erase": r"eras(e[sd]?|ing)"},
+        {
+            "start": r"start(s|ed|ing)?",
+            "launch": r"launch(es|ed|ing)?",
+            "begin": r"beg(ins?|an|un|inning)",
+            "initiate": r"initiat(e[sd]?|ing)",
+        },
+        {"stop": r"stop(s|ped|ping)?", "halt": r"halt(s|ed|ing)?", "terminate": r"terminat(e[sd]?|ing)"},
+        {"show": r"show(s|ed|n|ing)?", "display": r"display(s|ed|ing)?"},
+        {"send": r"sen(ds?|t|ding)", "transmit": r"transmit(s|ted|ting)?"},
+        {
+            "get": r"gets?|got|getting",
+            "retrieve": r"retriev(e[sd]?|ing)",
+            "fetch": r"fetch(es|ed|ing)?",
+            "obtain": r"obtain(s|ed|ing)?",
+        },
+        {"modify": r"modif(y|ies|ied|ying)", "alter": r"alter(s|ed|ing)?"},
+        {"fix": r"fix(es|ed|ing)?", "repair": r"repair(s|ed|ing)?"},
+    )
+)
+
 # (count key, report name, pattern, anchored to the start of a sentence)
 PATTERNS = (
     ("triple", "TRIPLE", TRIPLE, False),
@@ -89,13 +137,17 @@ PATTERNS = (
     ("announce", "ANNOUNCE", ANNOUNCE, True),
     ("hedge", "HEDGE", HEDGE, False),
     ("intensifier", "INTENSIFIER", INTENSIFIER, False),
+    ("phrasal_verb", "PHRASAL-VERB", PHRASAL_VERB, False),
+    ("nominalization", "NOMINALIZATION", NOMINALIZATION, False),
 )
 
 # The keys this module adds, for a caller that filters a report by name.
 KEYS = tuple(key for key, _, _, _ in PATTERNS)
-# A hedge or an intensifier can carry a fact, as in "usually 5432", so these keys are advisory.
+# A hedge or an intensifier can carry a fact, as in "usually 5432", and a noun can be the plain
+# name of its object, as in "performs a function". A phrasal verb can be literal, as in "reaches out
+# of the buffer". So these keys are advisory.
 # The prose gate reports them in its READ AND JUDGE group, and the lint hook under "Read again".
-ADVISORY_KEYS = frozenset({"hedge", "intensifier"})
+ADVISORY_KEYS = frozenset({"hedge", "intensifier", "nominalization", "phrasal_verb"})
 
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?:])\s+")
@@ -149,11 +201,22 @@ def find(sentence: str) -> list[tuple[str, str]]:
     return found
 
 
+def rotations(text: str) -> list[str]:
+    """Return each group of verbs that *text* rotates, as in `delete/remove`.
+
+    Two verbs of a group can name different actions, so each result needs a human read. The
+    caller strips the code first, because a command name is not a choice of word.
+    """
+    used = [[verb for verb, pattern in group.items() if pattern.search(text)] for group in ROTATION_GROUPS]
+    return ["/".join(verbs) for verbs in used if len(verbs) > 1]
+
+
 DIRTY = """It is not a bug, not a typo, not a syntax error. The fix is not just
 a rename, it is a redesign. Here is the reason: the cache key is essentially
 arbitrary, and the daemon generally reloads it. That said, it is actually
 relatively safe. The bottom line is that when it comes to the fact that the
-pool tends to stall, you clearly need a longer timeout."""
+pool tends to stall, you clearly need a longer timeout. Spin up a worker, and
+perform an analysis of the log."""
 
 CLEAN = """The parser rejects an empty key. The cache key includes the fixture
 filename, so a rename forces a re-record. If the pool stalls, raise the
@@ -171,6 +234,8 @@ def self_test() -> None:
     assert not find("The log says the daemon is here.")
     assert find("It is not a bug, not a typo, not Python 2.")[0][0] == "TRIPLE"
     assert not find("The daemon reloads the file.")
+    assert rotations("Delete the row. Then remove the key.") == ["delete/remove"]
+    assert not rotations(CLEAN)
     print("self-test OK:", sum(dirty.values()), "hits in dirty, 0 in clean")
 
 

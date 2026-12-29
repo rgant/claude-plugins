@@ -44,6 +44,17 @@ class Case:
 
 
 CASES = [
+    Case("phrasal verb is advisory", "The job spins up a worker.\n", 0, soft={"PHRASAL-VERB"}),
+    Case("plain verb with up is no phrasal verb", "The job sets the worker count up front.\n", 0, absent={"PHRASAL-VERB"}),
+    Case("nominalization is advisory", "The job performs an analysis of the log.\n", 0, soft={"NOMINALIZATION"}),
+    Case("perform with a plain noun is no nominalization", "The job performs the work.\n", 0, absent={"NOMINALIZATION"}),
+    Case("passive in an explanation is advisory", "The file was deleted by the agent.\n", 0, soft={"PASSIVE"}),
+    Case("irregular passive in an instruction is advisory", "Read the file that was written.\n", 0, soft={"PASSIVE"}),
+    Case("un- verb is a passive", "The lock was unlocked.\n", 0, soft={"PASSIVE"}),
+    Case("thrown is a passive", "The error is thrown by the parser.\n", 0, soft={"PASSIVE"}),
+    Case("color after be is no passive", "The status light is red.\n", 0, absent={"PASSIVE"}),
+    Case("hyphenated adjective is no passive", "The file is read-only, and the tool is built-in.\n", 0, absent={"PASSIVE"}),
+    Case("adjective after be is no passive", "The file is large, and the flag is unused.\n", 0, absent={"PASSIVE"}),
     # The text holds a structural defect. Only ste_structural.py reports it.
     Case(
         "structural defect reported from lib/",

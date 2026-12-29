@@ -105,6 +105,35 @@ LONG_IMPERATIVE_MD = (
     "The cache holds the last result. The worker reads it at start. The queue stays small.\n"
 )
 
+# Each verb pair is correct English, so the hook only asks for a second read.
+ROTATION_MD = (
+    "The worker deletes the row at night. The worker removes the key at noon. "
+    "The log holds one line per job. The pool keeps one handle for each caller.\n"
+)
+
+# The second verb is a command name in code, so the text rotates nothing.
+ROTATION_IN_CODE_MD = ROTATION_MD.replace("removes the key", "runs `remove key`")
+
+# "start" is a noun here, so "begin" is the only verb of its group.
+NOUN_START_MD = (
+    "The worker reads the queue at the start of the day. The jobs begin at noon. "
+    "The log holds one line per job. The pool keeps one handle for each caller.\n"
+)
+
+PHRASAL_MD = (
+    "The scheduler spins up a worker at night. The log holds one line per job. "
+    "The pool keeps one handle for each caller. The queue stays small.\n"
+)
+
+# The phrasal verb is only in a shell comment.
+PHRASAL_IN_FENCE_MD = PHRASAL_MD.replace("spins up", "starts") + "\n```sh\n# spin up the db\nmake db\n```\n"
+
+ROTATION_PY = f'"""{ROTATION_MD}"""\n'
+
+NOMINALIZATION_MD = (
+    "The worker performs an analysis of the queue at night. The log holds one line per job. The pool keeps one handle for each caller.\n"
+)
+
 COULD_PY = """def parse(raw: str) -> Node:
     # The parser could return a stale node here. The cache holds the last result.
     # The worker reads it at start. The queue stays small. The pool keeps one handle.
@@ -188,6 +217,20 @@ CASES = [
         ["triple", "announce", "hedge", "intensifier"],
     ),
     ("hedge is advisory", "a.md", HEDGE_MD, "report", ["Read again: hedge 1, intensifier 1"], ["Violations", "Shape defects"]),
+    ("rotation is advisory", "a.md", ROTATION_MD, "report", ["Rotated verbs: delete/remove."], ["Violations", "Read again"]),
+    ("rotation in docstring", "a.py", ROTATION_PY, "report", ["Rotated verbs: delete/remove."], ["Violations"]),
+    ("command name is no rotation", "a.md", ROTATION_IN_CODE_MD, "quiet", []),
+    ("nominalization is advisory", "a.md", NOMINALIZATION_MD, "report", ["Read again: nominalization 1"], ["Violations", "Shape defects"]),
+    ("noun is no rotation", "a.md", NOUN_START_MD, "quiet", []),
+    (
+        "phrasal verb is advisory",
+        "a.md",
+        PHRASAL_MD,
+        "report",
+        ["Read again: phrasal_verb 1", "no single plain verb"],
+        ["Violations", "Shape defects"],
+    ),
+    ("phrasal verb in a fence", "a.md", PHRASAL_IN_FENCE_MD, "quiet", []),
     ("clean python", "a.py", CLEAN_PY, "quiet", []),
     ("pragmas only", "a.py", PRAGMA_ONLY_PY, "quiet", []),
     ("dirty typescript", "a.ts", DIRTY_TS, "report", []),

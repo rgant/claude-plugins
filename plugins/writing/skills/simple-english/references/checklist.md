@@ -34,7 +34,8 @@ Search the draft for each pattern. Every hit outside code blocks and quoted text
 8. **Synonym rotation.** One term per concept across the whole document (Rules 1.11, 9.4). Scan for check/verify/confirm, config/settings, run/execute.
 9. **Warnings.** Command or condition first, risk second (Rules 7.2, 7.3).
 10. **Completeness.** Articles present, "that" present after "make sure", no telegraph style (Rule 4.2).
-11. **Untouchables intact.** Code, identifiers, quoted errors, and proper nouns are unchanged.
+11. **Uncertainty.** In a rewrite, each real uncertainty of the source is still there, and no fact is new.
+12. **Untouchables intact.** Code, identifiers, quoted errors, and proper nouns are unchanged.
 
 ## When reporting violations (check mode)
 

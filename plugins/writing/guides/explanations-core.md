@@ -104,6 +104,6 @@ In an explanation, these checks are advisory. Each one asks a person to read the
 - `LENGTH-READ`: a sentence over 25 words. If it carries one line of reasoning, keep it whole.
 - `EM-DASH-READ`: an em dash.
 - `ING-READ`: an "-ing" word that can be a modifier, as in "are working documents".
-- `COUNT-READ` for `both` or a count in a message, `PRIOR-STATE`, `HEDGE`, `INTENSIFIER`, and `TRAILING-CONDITION`.
+- `COUNT-READ` for `both` or a count in a message, `PRIOR-STATE`, `HEDGE`, `INTENSIFIER`, `PASSIVE`, `NOMINALIZATION`, `PHRASAL-VERB`, and `TRAILING-CONDITION`.
 
 Read the full guide, `explanations.md` next to this file, before a larger writing task. A larger task is a PR description, an issue or a ticket, a README, a design document, or a plan.

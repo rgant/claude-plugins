@@ -106,7 +106,7 @@ def merge(into: dict[str, int], more: dict[str, int]) -> None:
 
 
 def merge_structural(hits: dict[str, int], advisory: dict[str, int], counts: dict[str, int]) -> None:
-    """Add the shape counts: a hard key to *hits*, and a hedge or an intensifier to *advisory*."""
+    """Add the shape counts: a hard key to *hits*, and an advisory key to *advisory*."""
     merge(hits, {name: number for name, number in counts.items() if name not in ste_structural.ADVISORY_KEYS})
     merge(advisory, {name: number for name, number in counts.items() if name in ste_structural.ADVISORY_KEYS})
 
@@ -121,7 +121,7 @@ def structural_note(hits: dict[str, int]) -> str:
     )
 
 
-def build_message(report: dict[str, object], hits: dict[str, int], advisory: dict[str, int], code: bool) -> str:
+def build_message(report: dict[str, object], hits: dict[str, int], advisory: dict[str, int], rotated: list[str], code: bool) -> str:
     note = structural_note(hits)
     lines = [
         "STE check on the comments and docstrings you wrote."
@@ -140,11 +140,16 @@ def build_message(report: dict[str, object], hits: dict[str, int], advisory: dic
         lines.append(
             f"Read again: {counts}. In an explanation, would, could, and might fit a case that is not real or not certain. "
             "A long sentence fits one line of reasoning. A hedge or an intensifier fits only when it carries a fact. "
+            "A nominalization or a phrasal verb fits only when no single plain verb says the action. "
             f"Read each flagged sentence and keep it if it fits. See {EXPLANATIONS_GUIDE}."
         )
     noisy_hits = [name for name in NOISY if name in hits]
     if noisy_hits and not code:
         lines.append(f"Discount {' and '.join(noisy_hits)} when the English is correct. The check is a regex.")
+    if rotated:
+        lines.append(
+            f"Rotated verbs: {', '.join(rotated)}. If they name one action, use one verb. If they name different actions, keep them."
+        )
     if note:
         lines.append(note)
     if code:
@@ -201,15 +206,17 @@ def main() -> None:
             partial["banned_modal"] = max(0, partial.get("banned_modal", 0) - soft)
             merge(hits, {n: partial[n] for n in CODE_CHECKS if partial.get(n)})
             merge(advisory, {"modal_read": soft})
-        merge_structural(hits, advisory, ste_structural.count(prose))
+        merge_structural(hits, advisory, ste_structural.count(strip_code(prose)))
+        rotated = ste_structural.rotations(strip_code(docstrings))
     else:
         if len(text.split()) < MIN_WORDS:
             return
         report = lint_registers(text)
         merge(hits, report["hard"])
         merge(advisory, report["advisory"])
-        merge_structural(hits, advisory, ste_structural.count(text))
-    if not hits and not advisory:
+        merge_structural(hits, advisory, ste_structural.count(strip_code(text)))
+        rotated = ste_structural.rotations(strip_code(text))
+    if not hits and not advisory and not rotated:
         return
 
     print(
@@ -217,7 +224,7 @@ def main() -> None:
             {
                 "hookSpecificOutput": {
                     "hookEventName": "PostToolUse",
-                    "additionalContext": build_message(report, hits, advisory, is_code),
+                    "additionalContext": build_message(report, hits, advisory, rotated, is_code),
                 },
             }
         )

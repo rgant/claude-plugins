@@ -43,6 +43,17 @@ CONTRACTION = re.compile(
 PRESENT_PERFECT = ste_lint.PERFECT
 PROGRESSIVE = re.compile(r"\b(is|are|was|were|be|been|being)\s+([a-z]+ing)\b", re.IGNORECASE)
 PARTICIPIAL = re.compile(r",\s+([a-z]+ing)\b")
+# "is" before "-ed" can be a passive verb or an adjective, and a passive is correct when nobody knows
+# the agent, so the rule is advisory. It runs here and not in the lint hook, because a correct
+# passive is common enough to make the hook report on most documents. A word such as "unused" is an
+# adjective, but "unlocked" is a verb form, so the pattern names the "un-" verbs.
+PASSIVE = re.compile(
+    r"\b((?:is|are|was|were|be|been|being)\s+(?:not\s+)?(?:\w+ly\s+)?"
+    r"(?!un(?!lock|load|pack|install|block|mount|link|wrap|zip|regist|subscrib)|(?:indeed|hundred|need|speed|seed|feed|red|bed)\b)"
+    r"(?:\w+ed|given|taken|made|done|found|seen|known|shown|written|built|sent|set|run|read|kept|held|left|put"
+    r"|thrown|chosen|drawn|driven|hidden|caught|bound|lost|brought|split|cut|told|paid|spent|overwritten|rebuilt|reset))\b(?!-)",
+    re.IGNORECASE,
+)
 # After a form of "be", an "-ing" word is a verb for certain when nothing follows it, or when an
 # object, a pronoun, a preposition, or code follows it: `is failing`, `is running make`. A bare
 # word after it can be the noun that the "-ing" word modifies, as in `are working documents`, so
@@ -175,7 +186,9 @@ HARD = {
     "COUNT",
 }
 # HEDGE and INTENSIFIER match a word that carries a fact in some sentences,
-# such as "usually 5432". They report without failing the gate.
+# such as "usually 5432". NOMINALIZATION matches a noun that is right in some
+# sentences, such as "performs a function". PHRASAL-VERB matches a literal
+# use, such as "reaches out of the buffer". They report without failing the gate.
 ADVISORY = {
     "TRAILING-CONDITION",
     "COUNT-READ",
@@ -186,6 +199,9 @@ ADVISORY = {
     "ING-READ",
     "HEDGE",
     "INTENSIFIER",
+    "NOMINALIZATION",
+    "PASSIVE",
+    "PHRASAL-VERB",
 }
 
 CODE_SPAN = re.compile(r"``[^`]+``|`[^`]+`")
@@ -501,6 +517,7 @@ def inspect(sentence: str, *, message: bool = False, procedural: bool = False) -
         ("AND-OR", AND_OR),
         ("SLOP", SLOP),
         ("PRIOR-STATE", PRIOR_STATE),
+        ("PASSIVE", PASSIVE),
     ):
         match = pattern.search(bare) if pattern is not None else None
         if match:

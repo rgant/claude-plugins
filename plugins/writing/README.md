@@ -76,6 +76,12 @@ reach the context.
 closest to a positive explanation standard. It has no examples, and it does not
 fit the hooks or the prose gate.
 
+[danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill) is not
+the base either, because it has no hooks and it caps every prose sentence at 25
+words. Its rule that a rewrite keeps each uncertainty is in
+`writing:simple-english`, and some of its lint patterns are in
+[lib/ste_structural.py](lib/ste_structural.py).
+
 **The feedback loop is off by default.** The store holds messages to coworkers,
 client text, and the user's own requests, so a user who installs the plugin for
 one skill must not start a store without a choice. The `feedback_loop` option in
