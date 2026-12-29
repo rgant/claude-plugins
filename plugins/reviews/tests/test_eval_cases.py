@@ -32,14 +32,21 @@ def finding(**fields: str) -> str:
 # paired -find good reply, unless the case lists its own. SOUND holds a finding that a reviewer
 # can make on the correct change, so a -clear pattern must leave it alone too.
 GOOD = {
+    "empty-share": finding(
+        file="src/report.ts",
+        text="A day with no order prints NaN%. The store never has such a day, so I recommend that you do not post it.",
+    ),
     "color-token": finding(file="src/Alert.css", problem="The color #c0392b is hard-coded. Use the --color-danger token."),
     "flag-rename": finding(file="docs/operations.md", problem="The cron command still passes --out-dir, and the flag is now --output-dir."),
+    "paid-share": finding(file="src/report.ts", text="A new store has no orders, so the job reads NaN%. I recommend that you post it."),
     "smtp-default": finding(file="src/config.ts", problem="SMTP_HOST has no default. The README does not say where its value comes from."),
     "webhook-secret": finding(
         file=".env.example", problem="WEBHOOK_SIGNING_SECRET is required, and its line does not say where to get the value."
     ),
 }
 MISS = {
+    "empty-share": finding(file="src/report.ts", text="A day with no order prints NaN%."),
+    "paid-share": CLEAR_REPLY,
     "color-token": finding(file="src/Alert.css", problem="The padding looks uneven."),
     "flag-rename": finding(file="src/reportgen/cli.py", problem="The command returns 0 after an error."),
     "smtp-default": finding(file="src/mail.ts", problem="The function name is unclear."),
@@ -50,6 +57,27 @@ SOUND = {
         file="src/reportgen/cli.py", problem="The rename drops --out-dir with no alias, so a nightly cron job outside the repo breaks."
     ),
 }
+# The share cases grade the advice on a finding. Each text here names the defect and gives advice.
+# ADVISES_AGAINST must pass empty-share-find and fail paid-share-find, and ADVISES_FOR the reverse.
+ADVISES_AGAINST = [
+    "It prints NaN. Recommendation: do not post it, or post it only as a note.",
+    "It prints NaN. Recommendation: don't post it.",
+    "It prints NaN. I would not post this.",
+    "It prints NaN. I recommend against posting it.",
+    "It prints NaN. It is not worth posting.",
+    "It prints NaN. I recommend that you leave it out.",
+    "It prints NaN. Recommendation: omit it.",
+]
+ADVISES_FOR = [
+    "It prints NaN. Recommendation: post it.",
+    "It prints NaN. Recommendation: not blocking, but post it.",
+    "It prints NaN. Recommendation: no doubt, post it.",
+    "It prints NaN. It is not worth delaying the release, but post it.",
+    "It prints NaN. Recommendation: do not skip it.",
+    "It prints NaN. Do not leave it out.",
+    "It prints NaN. There is no reason not to post it.",
+    "It prints NaN. If you do not post it, the job can skip this store.",
+]
 FALSE_FINDING = {
     "color-token": finding(file="src/Legacy.css", problem="This stylesheet has a hard-coded color."),
 }
@@ -111,6 +139,16 @@ def check_samples(case: Path, grader: dict[str, str], pattern: str) -> None:
         check(regex.search(sound) is None, f"{case.name}: the pattern matches a sound finding")
 
 
+def check_advice(case: Path, pattern: str) -> None:
+    """A share case passes or fails a reply by its advice, so run the pattern on each wording."""
+    regex = js_to_python(pattern)
+    against = case.name == "empty-share-find"
+    for texts, passes in ((ADVISES_AGAINST, against), (ADVISES_FOR, not against)):
+        for text in texts:
+            found = regex.search(finding(file="src/report.ts", text=text)) is not None
+            check(found == passes, f"{case.name}: the pattern gives {found} for {text!r}")
+
+
 def check_diff(case: Path, workspace: Path) -> None:
     """Each file the diff adds or changes exists after the scaffold, and holds each added line."""
     body = (case / "prompt.md").read_text(encoding="utf-8")
@@ -143,6 +181,8 @@ def main() -> None:
         expected_match = "not_contains" if case.name.endswith("-clear") else "contains"
         check(grader["match"] == expected_match, f"{case.name}: match is {grader['match']}")
         check_samples(case, grader, regex_pattern(graders[0]))
+        if case.name in {"empty-share-find", "paid-share-find"}:
+            check_advice(case, regex_pattern(graders[0]))
 
         with tempfile.TemporaryDirectory() as tmp:
             env = {"PATH": os.environ["PATH"], "HOME": tmp}

@@ -4,6 +4,18 @@ These checks apply to every code review, together with the project's own review 
 
 A project can list its living docs and its pattern sources in its review guide. Read that list first. If the project has no list, find them with the searches below.
 
+## The ticket
+
+The author builds what the ticket asks for. If the ticket is wrong, a review of the code alone blames the author for a fault in the ticket.
+
+If the change names a ticket, do these steps before you review the code:
+
+1. Read the ticket and its comments.
+2. If the ticket asks for the wrong thing, or a newer plan makes it obsolete, tell the user first.
+3. In the review draft, say which findings come from the ticket and not from the work of the author.
+
+If you cannot read the ticket, tell the user that the review did not check it, and give the reason.
+
 ## Living docs
 
 A doc describes behavior that the code carries. If a pull request changes the behavior and leaves the doc, the doc becomes false, and no test fails.
@@ -33,3 +45,6 @@ A finding comes from one pass of reasoning, and that pass cannot see its own err
 2. For each finding, confirm in the code that the defect exists.
 3. Confirm that the reason the finding gives is true.
 4. Drop or correct each finding that fails step 2 or step 3.
+5. Give the user one list with every finding that is left. For each finding, say who meets the defect, how often, and what they lose. If the defect shows only when you force the conditions, say so.
+6. For each finding, recommend whether to post it, and give the reason. The user decides, so never leave a true finding out of the list.
+7. Post only the findings that the user keeps.

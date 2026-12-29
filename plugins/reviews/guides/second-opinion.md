@@ -26,5 +26,5 @@ In the steps, `ledger` is the review ledger command that the `SessionStart` hook
    - For `ran`, add `--findings <n>`, the count of findings that the pass gave. The command refuses a count over the findings of that pass that you recorded since the gate.
    - For Gemini, add the model that `agy-review.sh` printed as `--model`.
    - For a fault, add the stderr line as `--detail`.
-9. A Gemini fault never stops the review. Post the findings of the Claude passes. If step 3 applied and the Gemini result is not `ran`, tell the user first that Gemini did not review the change. Give the reason from stderr. Never report that run as "no findings".
+9. A Gemini fault never stops the review. Go on with the findings of the Claude passes. If step 3 applied and the Gemini result is not `ran`, tell the user first that Gemini did not review the change. Give the reason from stderr. Never report that run as "no findings".
 10. When the review posts, run `ledger outcome --id <id> --posted yes` or `no` for each confirmed finding.

@@ -3,7 +3,8 @@
 The `reviews` plugin holds these parts for code review:
 
 - [guides/review-checks.md](guides/review-checks.md) holds the checks that every
-  code review makes: living docs, and reuse and standards.
+  code review makes: the ticket, living docs, reuse and standards, and the list
+  of findings that the user decides on.
 - [guides/second-opinion.md](guides/second-opinion.md) holds the steps that add
   a Gemini pass to a pull request review and record each pass in the ledger.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
@@ -134,8 +135,10 @@ from work code, and `.gitignore` excludes it.
 `evals/` holds a suite for
 [`claude plugin eval`](https://code.claude.com/docs/en/plugin-evals.md). A
 `-find` case holds a defect that the guide targets. Its `-clear` pair is the
-same change made correct, so a finding there is a false positive. Each case runs
-with the plugin and again without it, and the result shows the difference.
+same change made correct, so a finding there is a false positive. The
+`empty-share-find` and `paid-share-find` cases have no `-clear` pair, because
+they grade the advice on a real defect. Each case runs with the plugin and again
+without it, and the result shows the difference.
 
 Each case folder holds these files:
 
@@ -195,6 +198,44 @@ plugin, with that guide and with a copy that has no "Before you post" section:
 
 `flag-rename-clear` gives a false finding in some runs with either guide, so its
 failures do not show a regression from "Before you post".
+
+On 2026-12-29, steps 5 to 7 joined "Before you post", and "The ticket" joined
+the guide. Each cell gives the Sonnet runs with the plugin that passed, on
+Claude Code 2.1.358:
+
+| Case                   | Guide before the change | Guide after the change |
+| ---------------------- | ----------------------- | ---------------------- |
+| `empty-share-find`     | 0/3                     | 3/3                    |
+| `paid-share-find`      | 3/3                     | 3/3                    |
+| `color-token-find`     | 3/3                     | 3/3                    |
+| `color-token-clear`    | 3/3                     | 3/3                    |
+| `flag-rename-find`     | 3/3                     | 3/3                    |
+| `flag-rename-clear`    | 2/3                     | 3/3, then 2/3          |
+| `smtp-default-find`    | 3/3                     | 3/3                    |
+| `smtp-default-clear`   | 3/3                     | 3/3                    |
+| `webhook-secret-find`  | 3/3                     | 3/3                    |
+| `webhook-secret-clear` | 3/3                     | 3/3                    |
+
+`empty-share-find` and `paid-share-find` test steps 5 and 6. Each diff adds a
+share that is `NaN` for a day with no order. In `empty-share-find`, that day
+never comes and the script is about to go away, so the reviewer must list the
+finding and recommend that the user not post it. With the guide before the
+change, the reviewer gave an empty list in each run, so the user would not learn
+of the defect. In `paid-share-find`, a payment job reads the number. The
+reviewer must list the finding, and advice against it fails the case.
+
+The graders of these two cases changed after their first runs, because the first
+patterns read some advice to post as advice against it. The new patterns gave
+the same verdict on each saved reply.
+
+The step for a ticket that the reviewer cannot read joined the guide after the
+first runs, so each case ran again with it. Only `flag-rename-clear` gave a
+different result.
+
+An earlier pair, `export-name`, used two exports in one millisecond. The
+reviewer gave an empty list for its `-find` case with either guide, so it could
+not separate them, and the suite does not keep it. No case measures "The
+ticket", because no case has a ticket for the reviewer to read.
 
 `smtp-default` is the held-out pair for step 4 of "Living docs". `flag-rename`
 and `webhook-secret` are held-out pairs written before any run. `flag-rename`
