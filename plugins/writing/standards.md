@@ -6,6 +6,7 @@ These are the shared standards of the `writing` plugin. The `writing` skills and
 - Before you write or post a code review, read `guides/code-review.md`.
 - Before you write a commit message, a PR title, or a PR description, read `guides/commit-messages.md`.
 - Before you write, change, or review a test, read `guides/tests.md`.
+- Before you write or revise an issue or a ticket, read `guides/tickets.md`.
 - Before you write or revise a commit message, a PR description, a comment, a docstring, a doc, a plan, or an issue, read `guides/writing-for-people.md`.
 
 ## Communication

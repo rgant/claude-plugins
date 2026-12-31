@@ -11,3 +11,5 @@ These standards come from the `writing` plugin in this repo. Each import below r
 @../plugins/writing/guides/tests.md
 
 @../plugins/writing/guides/code-review.md
+
+@../plugins/writing/guides/tickets.md

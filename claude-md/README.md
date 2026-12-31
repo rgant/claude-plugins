@@ -1,9 +1,9 @@
 # Shared CLAUDE.md
 
 [CLAUDE.md](CLAUDE.md) holds Rob Gant's shared rules for Claude Code: the
-writing standards, the explanation guide, the plan guide, the tests guide, and
-the code review guide. It imports them from the [writing](../plugins/writing/)
-plugin, so each rule has one copy.
+writing standards, the explanation guide, the plan guide, the tests guide, the
+code review guide, and the ticket guide. It imports them from the
+[writing](../plugins/writing/) plugin, so each rule has one copy.
 
 The [debugging](../plugins/debugging/) and [delegation](../plugins/delegation/)
 plugins load their guides through a `SessionStart` hook, so `claude plugin eval`
