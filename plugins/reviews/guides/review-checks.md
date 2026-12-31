@@ -37,6 +37,15 @@ A project keeps one way to do each common thing: a design token, a shared compon
 5. If the project moves to a new pattern, new code and code that the diff rewrites must use the new pattern. Old code outside the diff is not a finding.
 6. Look for a problem that the diff solves a second way. If no standard picks one way, ask the author to add one in this pull request. The standard is a rule in the doc that owns the area. If a linter can enforce the rule, ask for a lint rule too. The migration of old code goes to a ticket, not to this pull request.
 
+## Input validation
+
+Front-end validation only helps the user, because anyone can send a request without the front end. The API must validate every request in full.
+
+1. In each form file that the diff changes, list every rule on a value: a required field, a length, a format, a range, or a condition that disables the submit button. Include a rule that is older than the diff. For each rule, open the API model or handler that receives the value. If the API does not enforce the same rule, report a finding, even if the API is outside the diff. If you cannot read the API, tell the user that the review did not check these rules, and give the reason.
+2. For each request field, path value, query value, or header that the diff adds or changes, look for its bounds: format, length or range, and allowed values. If a bound is absent, report a finding, and name a value that the API accepts and must refuse.
+3. For each route that the diff adds or changes, confirm that the API checks ownership, permissions, and current state itself. If a check is absent, report a finding. A hidden or disabled control is not a check.
+4. If the API has a gap, ask for the fix in the API, and for an API test that sends the invalid value. A form test or a second front-end check is not enough.
+
 ## Before you post
 
 A finding comes from one pass of reasoning, and that pass cannot see its own error. A second read of the whole draft finds a finding that rests on a wrong fact or a wrong reason.

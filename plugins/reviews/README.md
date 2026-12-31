@@ -3,8 +3,8 @@
 The `reviews` plugin holds these parts for code review:
 
 - [guides/review-checks.md](guides/review-checks.md) holds the checks that every
-  code review makes: the ticket, living docs, reuse and standards, and the list
-  of findings that the user decides on.
+  code review makes: the ticket, the living docs, reuse and standards, input
+  validation, and the list of findings that the user decides on.
 - [guides/second-opinion.md](guides/second-opinion.md) holds the steps that add
   a Gemini pass to a pull request review and record each pass in the ledger.
 - [gemini-review](skills/gemini-review/README.md) is a skill that gets a second
@@ -256,6 +256,28 @@ and 0 of 3 without it. On Sonnet, each private find case passed at most 1 run in
 each arm. This held in a suite of 3 runs and in a suite of 5. The kept Sonnet
 traces show the guide in each run with the plugin. In those runs, the reviewer
 reports 1 or 2 findings, and it spends them on other defects.
+
+On 2026-12-31, "Input validation" joined the guide. Its evidence is a replay of
+two private pull requests, because public cases could not separate the guides.
+In small synthetic projects, Sonnet and Opus found each API gap without the
+section. In both pull requests, a form requires a name and the API accepts an
+empty one. Each cell gives the runs that name the gap, on Claude Code 2.1.358:
+
+| Pull request                              | Guide without the section | Rules that the diff adds or changes | Each rule in a changed form file |
+| ----------------------------------------- | ------------------------- | ----------------------------------- | -------------------------------- |
+| The diff changes the name rule            | 0/6                       | 6/6                                 | 4/4                              |
+| The diff changes the form around the rule | 0/6                       | 0/6                                 | 4/4                              |
+
+Half of the runs in each cell used Sonnet, and half used Opus. The last column
+is step 1 as the guide has it. Step 1 includes rules that are older than the
+diff, because the second pull request kept an old rule. With a correct API, no
+run reported the name rule as absent: 3 Sonnet runs on a synthetic change, and a
+run of each model on the first pull request after its API fix.
+
+The section can displace another finding. In the first pull request, 2 of 3 Opus
+runs without the section reported a possible double submit, and no Opus run with
+it did. If a review of a form reports only a validation gap, ask for a second
+pass.
 
 ### Run the suite
 

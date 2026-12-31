@@ -9,8 +9,8 @@ Install only the plugins you want. Each plugin works on its own.
   Technical English for procedures, and a guide for explanations. It also holds
   the skills that apply them, and hooks that check prose as Claude writes it.
 - [reviews](plugins/reviews/) holds the checks that every code review makes, for
-  living docs and for reuse. A hook loads its guide in each session. It also
-  gets second-opinion code reviews from other models. See
+  living docs, reuse, and input validation. A hook loads its guide in each
+  session. It also gets second-opinion code reviews from other models. See
   [gemini-review](plugins/reviews/skills/gemini-review/README.md) and
   [codex-review](plugins/reviews/skills/codex-review/README.md). A ledger
   records what each review pass finds. Gemini stays off until you set
