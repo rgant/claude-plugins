@@ -24,7 +24,7 @@ SPEC.loader.exec_module(audit_sessions)
 
 STAMP = "2026-11-03T10:00:00Z"
 # A line that `--sessions` prints: a check name, a start date, and a session ID.
-SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews|git-guard|accessibility) \S+ \S+$")
+SESSION_LINE = re.compile(r"^(?:tests|debugging|delegation|prose|reviews|git-guard|accessibility|advisor) \S+ \S+$")
 
 
 def tool_use(name: str, tool_input: dict[str, object]) -> str:
@@ -258,9 +258,88 @@ def fresh_call_that_asks_for_judgment_counts(_folder: Path) -> bool:
         tool_use("Agent", {"subagent_type": "web-fetch", "prompt": "Report each recommendation of the article"}),
         tool_use("Agent", {"subagent_type": "Explore", "prompt": "Find the design docs"}),
         tool_use("Agent", {"subagent_type": "claude-code-guide", "prompt": "Recommend the setting for hooks"}),
+        tool_use("Agent", {"subagent_type": "advisor:advisor", "prompt": "Decide whether the plan is sound"}),
     ]
     counts = delegation_counts(lines)
     return counts.get("fresh_judgment") == 2 and counts.get("plan_agent") == 1
+
+
+def advisor_counts(lines: list[str]) -> dict[str, int]:
+    return dict(audit_sessions.audit_session(lines, audit_sessions.CHECKS).counts["advisor"])
+
+
+def in_subagent(line: str) -> str:
+    return json.dumps({**json.loads(line), "isSidechain": True})
+
+
+def advisor_reply(text: str, token: str = "") -> list[str]:
+    """Return the transcript of an advisor: the context of the hook, and the reply in a handback call."""
+    context = ["The file x holds a guide.", f"Advisor context: the messages.\nContext token: {token}\n\nUser: hi"]
+    attachment = {"type": "hook_additional_context", "hookEvent": "SubagentStart", "content": context}
+    hook = json.dumps({"type": "attachment", "timestamp": STAMP, "isSidechain": True, "attachment": attachment})
+    return [*([hook] if token else []), in_subagent(tool_use("SubagentHandback", {"message": text}))]
+
+
+def plan_signs_and_consultations_count(_folder: Path) -> bool:
+    built_in = {"type": "server_tool_use", "id": "srvtoolu_1", "name": "advisor", "input": {}}
+    plan_write = tool_use("Write", {"file_path": "/repo/docs/plans/2026-cache.md", "content": "x"})
+    lines = [
+        tool_use("Skill", {"skill": "superpowers:writing-plans"}),
+        tool_use("ExitPlanMode", {"plan": "x"}),
+        plan_write,
+        tool_use("Write", {"file_path": "tmp/retry-plan.md", "content": "x"}),
+        in_subagent(plan_write),
+        tool_use("Write", {"file_path": "docs/floorplan.md", "content": "x"}),
+        tool_use("Write", {"file_path": "docs/plans/build.py", "content": "x"}),
+        tool_use("Read", {"file_path": "docs/plans/cache.md"}),
+        tool_use("Skill", {"skill": "superpowers:executing-plans"}),
+        tool_use("Agent", {"subagent_type": "advisor:advisor", "prompt": "Review the plan"}),
+        *[json.dumps({"type": "assistant", "timestamp": STAMP, "message": {"content": [built_in]}})] * 2,
+    ]
+    return advisor_counts(lines) == {"plan": 4, "consult": 1, "built_in": 1}
+
+
+def advisor_replies_count_by_context_and_verdict(_folder: Path) -> bool:
+    good = "Context: session 48bdfac6\n\n**Verdict:** `proceed with changes`. Add an expiry."
+    twice = [*advisor_reply(good, "48bdfac6"), in_subagent(reply(good))]
+    quoted_in_main = [reply(good)]
+    return (
+        advisor_counts(twice) == {"context session": 1, "verdict proceed with changes": 1}
+        and advisor_counts(advisor_reply(good, "00000000")) == {"context wrong token": 1, "verdict proceed with changes": 1}
+        and advisor_counts(advisor_reply("`Context: brief only`\n\n1. **Verdict:** Proceed. Sound."))
+        == {"context brief only": 1, "verdict proceed": 1}
+        and advisor_counts(advisor_reply("Context: brief only\n\nI cannot say.")) == {"context brief only": 1, "verdict none": 1}
+        and advisor_counts(quoted_in_main) == {}
+    )
+
+
+def advisor_note_is_not_a_reply_and_each_follow_up_is(_folder: Path) -> bool:
+    def said(text: str, stop_reason: str) -> str:
+        message = {"role": "assistant", "stop_reason": stop_reason, "content": [{"type": "text", "text": text}]}
+        return json.dumps({"type": "assistant", "timestamp": STAMP, "isSidechain": True, "message": message})
+
+    lines = [
+        said("Context: brief only. I will check the code.", "tool_use"),
+        said("Context: brief only\n\n**Verdict:** `proceed`. Sound.", "end_turn"),
+        said("Context: brief only\n\n**Verdict:** `proceed`. The new step is sound too.", "end_turn"),
+    ]
+    return advisor_counts(lines) == {"context brief only": 2, "verdict proceed": 2}
+
+
+def sessions_flag_lists_a_plan_with_no_advice(folder: Path) -> bool:
+    project = folder / "projects" / "project"
+    project.mkdir(parents=True)
+    plan = tool_use("Skill", {"skill": "superpowers:writing-plans"})
+    consult = tool_use("Agent", {"subagent_type": "advisor:advisor", "prompt": "Review it"})
+    block = {"type": "server_tool_use", "id": "srvtoolu_1", "name": "advisor", "input": {}}
+    built_in = json.dumps({"type": "assistant", "timestamp": STAMP, "message": {"content": [block]}})
+    for name, lines in {"missed": [plan], "consulted": [plan, consult], "before": [plan, built_in], "no-plan": [consult]}.items():
+        (project / f"{name}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run_main(folder, folder / "totals.jsonl", "--sessions")
+    listed = [line for line in out.getvalue().splitlines() if SESSION_LINE.match(line) and line.startswith("advisor ")]
+    return code == 0 and listed == ["advisor 2026-11-03 missed"]
 
 
 def sessions_flag_lists_fresh_judgment_and_plan_agent_calls(folder: Path) -> bool:
@@ -771,7 +850,10 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a user prompt with a bug word counts, and a subagent brief or other user event does not", user_prompt_with_bug_word_counts),
     ("--sessions lists a session with bug words in two prompts and no table", sessions_flag_lists_bug_words_with_no_table),
     ("an Agent call counts as a fork or a fresh subagent, and another tool does not", agent_calls_count_as_fork_or_fresh),
-    ("a fresh judgment call counts, a Plan call counts apart, a fork or reader does not", fresh_call_that_asks_for_judgment_counts),
+    (
+        "a fresh judgment call counts, a Plan call counts apart, a fork, reader or advisor does not",
+        fresh_call_that_asks_for_judgment_counts,
+    ),
     ("--sessions lists a session with a fresh judgment call or a Plan agent call", sessions_flag_lists_fresh_judgment_and_plan_agent_calls),
     ("a fork transcript skips the history it copies from its parent", fork_skips_the_history_it_inherits),
     ("a fork transcript with no spawn call counts every event and is listed", fork_with_no_spawn_call_counts_every_event_and_is_listed),
@@ -800,6 +882,13 @@ CASES: list[tuple[str, Callable[[Path], bool]]] = [
     ("a page change, its focus and its title count", page_change_parts_count),
     ("--sessions lists a page change with no focus or no title", sessions_flag_lists_page_changes_that_break_the_rule),
     ("--sessions lists a session with a UI edit and no guide", sessions_flag_lists_ui_edits_with_no_guide),
+    (
+        "a plan sign, a consultation and a built-in advisor call count, and a plan in a subagent does not",
+        plan_signs_and_consultations_count,
+    ),
+    ("an advisor reply counts once, by its context and its verdict", advisor_replies_count_by_context_and_verdict),
+    ("a note before a tool call is not an advisor reply, and each follow-up reply is", advisor_note_is_not_a_reply_and_each_follow_up_is),
+    ("--sessions lists a plan with no advice", sessions_flag_lists_a_plan_with_no_advice),
     ("the model of a session is its first real one, or unknown", session_model_is_the_first_real_one),
     ("--by-model gives each model its own row, and an older record is unknown", by_model_splits_each_row),
     ("--sessions lists the newest session first, and one with no date last", sessions_flag_lists_the_newest_session_first),

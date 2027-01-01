@@ -39,6 +39,7 @@
     "overrides": {
       "files": [
         "claude-md/CLAUDE.md",
+        "plugins/*/agents/*.md",
         "plugins/*/guides/**/*.md",
         "plugins/*/skills/*/SKILL.md",
         "plugins/*/skills/*/references/**/*.md",

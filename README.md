@@ -26,6 +26,9 @@ Install only the plugins you want. Each plugin works on its own.
   session, and a second hook restates the table rule on each prompt.
 - [delegation](plugins/delegation/) holds the rules for when Claude gives work
   to a fork or to a fresh subagent. A hook loads its core guide in each session.
+- [advisor](plugins/advisor/) holds a read-only reviewer that runs on Fable. A
+  hook gives it your recent messages, so it can check a plan against what you
+  asked for.
 - [git-guard](plugins/git-guard/) keeps Claude from changing git state, so you
   stage, commit, and push yourself. A hook blocks each such Bash command.
 - [accessibility](plugins/accessibility/) holds a short accessibility guide. A
@@ -95,15 +98,15 @@ A plugin cannot load a `CLAUDE.md`. Rob's shared rules are in
 
 [tools/audit_sessions.py](tools/audit_sessions.py) counts, for each month, how
 the sessions follow the guides of the `writing`, `coding`, `debugging`,
-`delegation`, `reviews`, and `accessibility` plugins. It reads the transcripts
-in `~/.claude/projects`, and it appends counts, with no transcript text, to
-`~/.claude/session-audit/totals.jsonl`. Run it by its path. Add `--sessions` to
-list each flagged session, newest first, as the check name, the start date, and
-the session ID. To compare the sessions before and after a guide change, add
-`--split YYYY-MM-DD` with the date of the change. A record from before the audit
-kept dates has only a month, so a split inside that month puts it in its own
-row. To give each model its own row, add `--by-model`. A guide that helps one
-model can be useless to the next one.
+`delegation`, `reviews`, `accessibility`, and `advisor` plugins. It reads the
+transcripts in `~/.claude/projects`, and it appends counts, with no transcript
+text, to `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add
+`--sessions` to list each flagged session, newest first, as the check name, the
+start date, and the session ID. To compare the sessions before and after a guide
+change, add `--split YYYY-MM-DD` with the date of the change. A record from
+before the audit kept dates has only a month, so a split inside that month puts
+it in its own row. To give each model its own row, add `--by-model`. A guide
+that helps one model can be useless to the next one.
 
 The audit also counts what the `git-guard` hook does:
 

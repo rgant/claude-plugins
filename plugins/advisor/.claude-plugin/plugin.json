@@ -1,0 +1,7 @@
+{
+  "name": "advisor",
+  "description": "A read-only Fable reviewer that gets your recent messages and challenges a plan before Claude commits to it.",
+  "author": {
+    "name": "J Rob Gant"
+  }
+}

@@ -50,6 +50,19 @@ a framework router. The check tests a script by the lines that the edit adds, be
 change after the session. So it misses an edit whose added lines hold no such code. It also misses
 each edit through Bash, and it counts an edit that failed.
 
+The `advisor` check counts each sign of a plan as `plan`: a run of `superpowers:writing-plans`, a call
+of `ExitPlanMode`, or a `Write` of a plan file. `consult` counts each call to the agent of the
+`advisor` plugin, and `built_in` counts each call to the advisor of Claude Code, which that plugin
+replaces. A session with a plan and neither one is a reason to read it, because rule 8 of
+`plugins/delegation/guides/delegation-core.md` asks for a consultation on a non-trivial plan. The
+check cannot tell a trivial plan, so its flag can be a false alarm. It also cannot see a plan that
+Claude wrote only in a reply, or one that a fork wrote. The reply of the advisor is in the transcript
+of the subagent, so these counts appear there. Text before a tool call is a note, not a reply.
+`context session` counts a reply that quotes the token of the hook. `context brief only` counts one
+that got no context, and `context wrong token` one that quotes another token. With `context brief
+only` or `context wrong token`, the hook can be broken. `verdict` counts each verdict, and `verdict
+none` counts a reply with no verdict. No count shows whether Claude acted on the advice.
+
 Each record keeps the model of the session, which is the model of its first reply. `--by-model` adds
 the model to each row, so a reader can see whether a guide still fits a new model. An older record
 has no model, and it counts as `unknown`.
@@ -131,9 +144,18 @@ JUDGMENT_ASK = re.compile(
     r"(?:the|a|an|how|which|what|whether|one|between)\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# The delegation core sends each non-trivial plan to the advisor, and the `advisor` check counts that.
+ADVISOR_AGENT = "advisor:advisor"
 # These agents only read, so a judgment word in their brief names what to report, such as the
 # recommendations of an article, not a decision to make.
-READ_ONLY_AGENTS = frozenset({"web-fetch", "Explore", "claude-code-guide"})
+READ_ONLY_AGENTS = frozenset({"web-fetch", "Explore", "claude-code-guide", ADVISOR_AGENT})
+PLANNING_SKILL = "superpowers:writing-plans"
+PLAN_FILE = re.compile(r"(?:/|^)plans/[^/]+\.md$|(?:[-_/]|^)plan\.md$", re.IGNORECASE)
+# The first line of a reply of the advisor, and its verdict. `agents/advisor.md` of the plugin asks for both.
+ADVISOR_CONTEXT = re.compile(r"\W*Context: (?:session\W+(?P<token>[0-9a-f]{8})\b|brief only)")
+ADVISOR_VERDICT = re.compile(r"Verdict:\W{0,8}(proceed with changes|proceed|reconsider)\b", re.IGNORECASE)
+# The line that `context-hook.py` of the plugin adds to the context of the advisor.
+ADVISOR_TOKEN = re.compile(r"^Context token: ([0-9a-f]{8})$", re.MULTILINE)
 # An agent instruction file addresses a model, and the prose gate skips it. A file under `.claude/`
 # is a memory or a setting, and a file under a temp folder is a draft that the gate reads from stdin.
 NOT_A_DOC = re.compile(r"(?:^|/)(?:CLAUDE|AGENTS|GEMINI)\.md$|/\.claude/|^/(?:private/)?tmp/")
@@ -494,6 +516,64 @@ def accessibility_flag(counts: Counter[str]) -> bool:
     return unguided or (counts["page_change"] > 0 and not (counts["focus_move"] and counts["page_title"]))
 
 
+def makes_plan(name: str, tool_input: dict[str, object]) -> bool:
+    """Answer whether a call starts, writes or presents a plan."""
+    if name == "Skill":
+        return tool_input.get("skill") == PLANNING_SKILL
+    path = tool_input.get("file_path")
+    return name == "ExitPlanMode" or (name == "Write" and isinstance(path, str) and PLAN_FILE.search(path) is not None)
+
+
+class AdvisorCounter:
+    """Count the plans and the advice of one session. The token of the hook comes before the reply that quotes it, so it keeps state."""
+
+    def __init__(self) -> None:
+        self.tokens: set[str] = set()
+        self.replies: set[str] = set()
+        self.built_in: set[object] = set()
+
+    def __call__(self, event: Event) -> Counter[str]:
+        counts: Counter[str] = Counter()
+        in_subagent = event.get("isSidechain") is True
+        message = event.get("message")
+        # Text that comes with a tool call is a note on the work, not the reply.
+        texts = [] if isinstance(message, dict) and message.get("stop_reason") == "tool_use" else list(message_texts(event, "assistant"))
+        for name, tool_input in tool_uses(event):
+            counts["consult"] += name == "Agent" and tool_input.get("subagent_type") == ADVISOR_AGENT
+            # A subagent reports to the main session and does not consult the advisor, so its plan is not a miss.
+            counts["plan"] += not in_subagent and makes_plan(name, tool_input)
+            if name == "SubagentHandback":
+                texts.append(str(tool_input.get("message") or ""))
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "server_tool_use" and block.get("name") == "advisor":
+                # A transcript can hold one call of the built-in advisor more than once.
+                counts["built_in"] += block.get("id") not in self.built_in
+                self.built_in.add(block.get("id"))
+        attachment = event.get("attachment")
+        if isinstance(attachment, dict) and attachment.get("type") == "hook_additional_context":
+            added = attachment.get("content")
+            for text in added if isinstance(added, list) else [added]:
+                if isinstance(text, str) and text.startswith("Advisor context:"):
+                    self.tokens.update(ADVISOR_TOKEN.findall(text))
+        if in_subagent:
+            for text in texts:
+                counts.update(self.reply(text))
+        return +counts
+
+    def reply(self, text: str) -> list[str]:
+        """Return the keys of one reply of the advisor. A reply that the transcript holds twice counts once."""
+        opening = ADVISOR_CONTEXT.match(text)
+        if opening is None or text.strip() in self.replies:
+            return []
+        self.replies.add(text.strip())
+        found = ADVISOR_VERDICT.search(text)
+        verdict = found[1].lower() if found else "none"
+        token = opening["token"] or ""
+        context = "session" if token in self.tokens else "wrong token" if token else "brief only"
+        return [f"context {context}", f"verdict {verdict}"]
+
+
 def reply_model(event: Event) -> str:
     """Return the model of a reply, or an empty string. Claude Code writes `<synthetic>` for a reply that no model wrote."""
     message = event.get("message")
@@ -509,6 +589,7 @@ CHECKS: dict[str, Check] = {
     "reviews": Check(start=lambda: reviews_check, flagged=lambda counts: counts["findings"] > 0 and counts["doc_findings"] == 0),
     "git-guard": Check(start=GitGuardCounter, flagged=lambda counts: counts["repeat"] + counts["ran"] > 0),
     "accessibility": Check(start=AccessibilityCounter, flagged=accessibility_flag),
+    "advisor": Check(start=AdvisorCounter, flagged=lambda counts: counts["plan"] > 0 and counts["consult"] + counts["built_in"] == 0),
 }
 
 

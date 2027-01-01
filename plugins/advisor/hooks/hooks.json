@@ -1,0 +1,17 @@
+{
+  "description": "Advisor context: give the advisor the recent messages of the user and the path of the transcript.",
+  "hooks": {
+    "SubagentStart": [
+      {
+        "matcher": "^advisor:advisor$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --quiet --python \">=3.14\" \"${CLAUDE_PLUGIN_ROOT}/hooks/context-hook.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

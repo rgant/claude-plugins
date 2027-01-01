@@ -51,6 +51,19 @@ the hypothesis.
 number or quote from a subagent. For a small source, the check in the source
 costs about as much as a read of the source, so the subagent saves nothing.
 
+**Rule 2 names a model for judgment.** `CLAUDE_CODE_SUBAGENT_MODEL` can give
+every subagent a small model by default, and that default is right for
+mechanical work. A `model` on the Agent call has priority over the variable
+([model order](https://code.claude.com/docs/en/sub-agents.md#choose-a-model)).
+The rule covers only `general-purpose`, because other agents can set a model of
+their own, and a `model` on the call would replace it.
+
+**Rule 8 works without the [advisor](../advisor/) plugin.** The rule applies
+only if the agent is available, so this plugin still stands alone. The moment to
+ask for advice is a routing decision, so the rule is here and not in a hook of
+the `advisor` plugin. Rule 5 still governs an independent review, because the
+advisor sees the conversation and an independent reviewer must not.
+
 **No rule for a fork that misreads its start.** The article reports a fork that
 took the fork request as an instruction to itself. Claude Code tells each fork
 that it is the fork and must not delegate again, so the harness covers that
@@ -118,6 +131,10 @@ Then give competing plans to forks, and change rule 1.
 The pattern counts only a verb with an object, because a bare judgment word
 would match document labels such as "Design:" in briefs that only implement. It
 misses a judgment brief phrased as a question, so the count is a lower bound.
+
+A call to the advisor never counts as judgment, because rule 8 sends the plan to
+that agent. The `advisor` check of the same script measures rule 8, and the
+[advisor README](../advisor/README.md#measurement) describes it.
 
 Rule 4 has no count. A fork that a fresh subagent starts shows as an ordinary
 `fork`, so the audit cannot tell it from a fork of the main session.

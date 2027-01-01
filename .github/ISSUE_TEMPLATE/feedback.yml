@@ -18,6 +18,7 @@ body:
         - statusline
         - debugging
         - delegation
+        - advisor
         - git-guard
         - accessibility
     validations:
