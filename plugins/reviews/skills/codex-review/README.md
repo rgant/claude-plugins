@@ -116,6 +116,8 @@ Do these steps for each ChatGPT account:
 To give Codex the shared standards, clone this repo. Then set these variables in
 `env` in `~/.claude/settings.json`, each to a full path in the clone:
 
-- `CODEX_REVIEW_STANDARDS`: `plugins/writing/standards.md`. The script also adds
-  `guides/writing-for-people.md` from the same folder.
+- `CODEX_REVIEW_STANDARDS`: `plugins/writing/standards.md`,
+  `plugins/coding/guides/coding-core.md`, and `plugins/coding/guides/tests.md`,
+  with a colon between two paths. The script also adds
+  `guides/writing-for-people.md` from the folder of `standards.md`.
 - `CODEX_REVIEW_GUIDE`: `plugins/writing/guides/code-review.md`.

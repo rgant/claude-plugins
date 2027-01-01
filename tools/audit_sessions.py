@@ -5,12 +5,12 @@ Rob runs this by hand, and a SessionStart hook runs `audit_reminder.py` to remin
 due. The audit reads each transcript under `~/.claude/projects`, one line at a time. A subagent
 transcript counts as its own session, because a subagent loads the same guides, and its edits do not
 appear in the parent transcript. A subagent gets the writing guides from the shared CLAUDE.md. It gets
-the debugging and delegation cores and the review checks from the `SubagentStart` hooks of the
-`debugging`, `delegation` and `reviews` plugins.
+the coding rules, the debugging and delegation cores, and the review checks from the `SubagentStart`
+hooks of the `coding`, `debugging`, `delegation` and `reviews` plugins.
 
 Each entry in `CHECKS` counts things in one transcript event, and its `flagged` function names the
 sessions that `--sessions` lists. The `tests` check counts the added lines of a test-file edit that
-hold a pattern which `plugins/writing/guides/tests.md` warns about. A mock of a third-party SDK is
+hold a pattern which `plugins/coding/guides/tests.md` warns about. A mock of a third-party SDK is
 correct, so a count is a reason to read the session, not a fault. The `debugging` check counts a run
 of `systematic-debugging`, a Read of a debugging guide, a reply with the hypothesis
 table that `plugins/debugging/guides/debugging-core.md` asks for, and a user prompt with a bug word.

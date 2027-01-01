@@ -4,3 +4,4 @@ plugins/writing/guides/explanations.md
 
 # These files are prompts and criteria for a model. A rewrite would change what its results measure.
 plugins/accessibility/evals/**
+plugins/coding/evals/**

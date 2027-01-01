@@ -11,6 +11,11 @@
       "description": "Writing standards in ASD-STE100 Simplified Technical English, with skills and hooks that apply them."
     },
     {
+      "name": "coding",
+      "source": "./plugins/coding",
+      "description": "Rules for code and tests, loaded in each session and each subagent."
+    },
+    {
       "name": "reviews",
       "source": "./plugins/reviews",
       "description": "Code review checks, and second-opinion code reviews from other models."

@@ -1,0 +1,7 @@
+{
+  "name": "coding",
+  "description": "Rules for code and tests, loaded in each session and each subagent.",
+  "author": {
+    "name": "J Rob Gant"
+  }
+}

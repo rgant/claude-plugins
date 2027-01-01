@@ -8,6 +8,8 @@ Install only the plugins you want. Each plugin works on its own.
 - [writing](plugins/writing/) holds the writing standards: ASD-STE100 Simplified
   Technical English for procedures, and a guide for explanations. It also holds
   the skills that apply them, and hooks that check prose as Claude writes it.
+- [coding](plugins/coding/) holds the rules for code and for tests. A hook loads
+  them in each session.
 - [reviews](plugins/reviews/) holds the checks that every code review makes, for
   living docs, reuse, and input validation. A hook loads its guide in each
   session. It also gets second-opinion code reviews from other models. See
@@ -34,8 +36,7 @@ A plugin skill runs as `/<plugin>:<skill>`, for example `/writing:prose-gate`.
 
 ## Install
 
-The `writing`, `reviews`, `debugging`, `delegation`, `git-guard`, and
-`accessibility` plugins run their Python scripts through
+Every plugin except `statusline` runs its Python scripts through
 [uv](https://docs.astral.sh/uv/), with Python 3.14 or later. Install uv first.
 Then run `uv python install 3.14` before your first session. A hook has a short
 timeout, and a download can take longer. The `statusline` plugin needs `jq`.
@@ -93,9 +94,9 @@ A plugin cannot load a `CLAUDE.md`. Rob's shared rules are in
 ## Session audit
 
 [tools/audit_sessions.py](tools/audit_sessions.py) counts, for each month, how
-the sessions follow the guides of the `writing`, `debugging`, `delegation`,
-`reviews`, and `accessibility` plugins. It reads the transcripts in
-`~/.claude/projects`, and it appends counts, with no transcript text, to
+the sessions follow the guides of the `writing`, `coding`, `debugging`,
+`delegation`, `reviews`, and `accessibility` plugins. It reads the transcripts
+in `~/.claude/projects`, and it appends counts, with no transcript text, to
 `~/.claude/session-audit/totals.jsonl`. Run it by its path. Add `--sessions` to
 list each flagged session, newest first, as the check name, the start date, and
 the session ID. To compare the sessions before and after a guide change, add

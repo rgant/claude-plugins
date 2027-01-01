@@ -104,7 +104,7 @@ def run(
     tmp: Path,
     response: str,
     *args: str,
-    standards: Path | None = None,
+    standards: str | None = None,
     guide: Path | None = None,
     finished_reason: str | None = None,
     status: str = "SUCCESS",
@@ -136,7 +136,7 @@ def run(
     for name in ("AGY_REVIEW_GUIDE", "AGY_REVIEW_STANDARDS", *GOOGLE_KEYS):
         env.pop(name, None)
     if standards is not None:
-        env["AGY_REVIEW_STANDARDS"] = str(standards)
+        env["AGY_REVIEW_STANDARDS"] = standards
     if guide is not None:
         env["AGY_REVIEW_GUIDE"] = str(guide)
     env.update(extra_env or {})
@@ -181,6 +181,9 @@ def main() -> None:
         standards.write_text("Shared rule: lead with the outcome.\n")
         (tmp / "guides").mkdir()
         (tmp / "guides" / "writing-for-people.md").write_text("People rule: one read.\n")
+        code = tmp / "code" / "core.md"
+        code.parent.mkdir()
+        code.write_text("Code rule: one form.\n")
         guide = tmp / "review-guide.md"
         guide.write_text("Guide rule: rank by severity.\n")
 
@@ -195,7 +198,9 @@ def main() -> None:
         settings = json.loads(plain.settings)
         finding = run(tmp, FINDING)
         unlabeled = run(tmp, "### 1. Medium: `a.py`, line 1\n\nThe value is wrong.")
-        ruled = run(tmp, "No findings", standards=standards, guide=guide)
+        ruled = run(tmp, "No findings", standards=f":{standards}::{code}", guide=guide)
+        lost_standards = run(tmp, "No findings", standards=f"{standards}:{tmp / 'absent.md'}")
+        lost_guide = run(tmp, "No findings", guide=tmp / "absent.md")
         keyed = run(tmp, "No findings", extra_env={name: "secret" for name in (*GOOGLE_KEYS, "OTHER")})
         ignored = run(tmp, "No findings", ".env.local")
 
@@ -284,7 +289,17 @@ def main() -> None:
             ("CLAUDE.md reaches the prompt", "Repo rule: keep it small." in plain.prompt and "Shared rule" not in plain.prompt),
             (
                 "the standards and the guide reach the prompt",
-                all(rule in ruled.prompt for rule in ("Shared rule: lead", "People rule: one read.", "Guide rule: rank")),
+                all(
+                    rule in ruled.prompt
+                    for rule in ("Shared rule: lead", "People rule: one read.", "Code rule: one form.", "Guide rule: rank")
+                ),
+            ),
+            (
+                "a missing rules file exits 1",
+                all(
+                    lost.code == 1 and f"agy-review: no rules file: {tmp / 'absent.md'}\n" in lost.stderr
+                    for lost in (lost_standards, lost_guide)
+                ),
             ),
             (
                 "agy gets the environment without a Google key",

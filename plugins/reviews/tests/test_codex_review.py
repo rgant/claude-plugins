@@ -309,10 +309,13 @@ def review_checks(tmp: Path) -> list[tuple[str, bool]]:
     standards.write_text("Shared rule.\n")
     (tmp / "guides").mkdir()
     (tmp / "guides" / "writing-for-people.md").write_text("People rule.\n")
+    code = tmp / "code" / "core.md"
+    code.parent.mkdir()
+    code.write_text("Code rule.\n")
     guide = tmp / "guide.md"
     guide.write_text("Guide rule.\n")
     plain = run(tmp, "a.py")
-    ruled = run(tmp, "a.py", extra_env={"CODEX_REVIEW_STANDARDS": str(standards), "CODEX_REVIEW_GUIDE": str(guide)})
+    ruled = run(tmp, "a.py", extra_env={"CODEX_REVIEW_STANDARDS": f":{standards}::{code}", "CODEX_REVIEW_GUIDE": str(guide)})
     lost = run(tmp, "a.py", extra_env={"CODEX_REVIEW_GUIDE": str(tmp / "absent.md")})
     chosen = run(tmp, "--model", "m1", "--effort", "low", "--focus", "check the retry", "a.py")
     limit = run(tmp, "a.py", review="", events=LIMIT, exit_code=1, error="Reading additional input from stdin.\n")
@@ -327,7 +330,7 @@ def review_checks(tmp: Path) -> list[tuple[str, bool]]:
         ("CLAUDE.md reaches the prompt", "Repo rule." in plain.prompt and "Shared rule." not in plain.prompt),
         (
             "the standards and the guide reach the prompt",
-            all(rule in ruled.prompt for rule in ("Shared rule.", "People rule.", "Guide rule.")),
+            all(rule in ruled.prompt for rule in ("Shared rule.", "People rule.", "Code rule.", "Guide rule.")),
         ),
         ("a missing guide stops", lost.stopped(f"no rules file: {tmp / 'absent.md'}")),
         (

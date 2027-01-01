@@ -29,9 +29,11 @@ rules. This skill fixes both:
 3. It writes the permissions of the run into `settings.json` in the run folder.
    "Decisions" gives the reason for each one.
 4. It puts the repo's `CLAUDE.md` into the prompt, because agy loads `AGENTS.md`
-   and `GEMINI.md` but not `CLAUDE.md`. If `AGY_REVIEW_STANDARDS` or
-   `AGY_REVIEW_GUIDE` names a file, its text goes in too. The `writing` plugin
-   has a review guide at `plugins/writing/guides/code-review.md` in this repo.
+   and `GEMINI.md` but not `CLAUDE.md`. The text of each file in
+   `AGY_REVIEW_STANDARDS` and `AGY_REVIEW_GUIDE` goes in too. If one of those
+   files is absent, the script exits 1 and starts no review. The `writing`
+   plugin has a review guide at `plugins/writing/guides/code-review.md` in this
+   repo.
 5. It runs `agy --sandbox -p` in the repo.
 6. It compares the state of the repo before and after the run, and it reports a
    difference and each edit that agy refused.
@@ -137,8 +139,13 @@ credits. `--max-bytes` refuses a large target before agy starts. A lower
 1. Install agy: `brew install --cask antigravity-cli`.
 2. Run `agy` once and log in with the Google account.
 3. In the Antigravity settings, turn off telemetry and data collection.
-4. Give agy the shared standards. Set `AGY_REVIEW_STANDARDS` to
-   `plugins/writing/standards.md` in a clone of this repo. The script also adds
-   `guides/writing-for-people.md` from the same folder. A link from
-   `~/.gemini/config/AGENTS.md` to `standards.md` gives agy that file only.
+4. Give agy the shared standards. Set `AGY_REVIEW_STANDARDS` to the full paths
+   of these files in a clone of this repo. Put a colon between two paths.
+   - `plugins/writing/standards.md`. The script also adds
+     `guides/writing-for-people.md` from the same folder. If
+     `~/.gemini/config/AGENTS.md` links to `standards.md`, agy already loads
+     that file. In that case, list
+     `plugins/writing/guides/writing-for-people.md` instead.
+   - `plugins/coding/guides/coding-core.md`
+   - `plugins/coding/guides/tests.md`
 5. Install this plugin. See the [repo README](../../../../README.md).

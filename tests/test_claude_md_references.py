@@ -2,7 +2,7 @@
 """Fail when the shared CLAUDE.md, or a file it imports, names a guide that does not exist.
 
 Claude Code reports no error for an `@` import of a missing file, and a pointer such as "read
-`guides/tests.md`" is plain text. So a renamed guide drops out of every session with no warning,
+`guides/plans.md`" is plain text. So a renamed guide drops out of every session with no warning,
 and this test is the only check. Each reference resolves against the folder of the file that holds
 it, as Claude Code resolves an import.
 

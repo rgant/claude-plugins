@@ -1,6 +1,6 @@
 # Tests
 
-These rules add to the Code section of `../standards.md`. The sections for Python and TypeScript apply the rules above them to one language.
+These rules apply when you write, change, or review a test. The sections for Python and TypeScript apply the rules above them to one language.
 
 - Test doubles, in preference order: no double > fake > stub > spy > mock. Assert on behavior and state, not on call sequences. Mock only boundaries you do not own. If a test needs three or more doubles, refactor the production code first.
   - A double must match the names, signatures, and return types of the real thing. If you change either one, compare them and fix each drift in the double. Never cast, silence, or loosen a type to pass a double, because that hides drift. In a review, report each such place, an existing one too, with the drifted signature as the cause.
@@ -12,6 +12,11 @@ These rules add to the Code section of `../standards.md`. The sections for Pytho
   - Elsewhere, such as in an HTTP response, match the part that only this error contains, with each value that matters. If no such part exists, match the whole message.
   - A test of one property, such as a secret that must not appear, can check only that property. Do not lengthen a fragment that is already sufficient.
 - Judge lost coverage by whole-suite fault detection, not by the line coverage of one file. Before you recommend a test for a path, inject a fault there and run the whole suite. If another test catches the fault, no new test is needed.
+- A fault that no test catches is not enough reason for a test. First name a realistic accident: a change made for another purpose that would break this behavior, and that a reviewer could miss in the diff. Make sure that the test catches that accident.
+  - When you recommend or add a test, state the accident in one sentence. Name the change and what it breaks. "A refactor could break this" is not an accident.
+  - If the only answer is that someone removes or reverts the code, write no test. The diff shows that change to the reviewer, and its author would remove the test too. If the reason for the code is not clear, write a comment. This rule overrides the superpowers `test-driven-development` skill.
+  - Logic still needs a test: branches, calculations, input validation, permissions, and data safety. A bug that already happened in logic is a realistic accident.
+- After you change a value that a test asserts, search the repository for the replaced value. Name each suite that ran.
 
 ## Python
 

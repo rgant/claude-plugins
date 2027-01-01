@@ -40,6 +40,7 @@ Options:
 Environment:
   AGY_REVIEW_GUIDE     Review style guide to add to the prompt (default: none).
   AGY_REVIEW_STANDARDS Shared standards to add to the prompt (default: none).
+                       Put a colon between two files.
 
 Output: the last line on stdout is the run folder. It holds review.md (the
 review text), result.json (the agy result), events.ndjson (each step of the
@@ -225,14 +226,20 @@ jq -n '{
 # point to sit in guides/writing-for-people.md next to the standards file, so that guide goes in too.
 rules=""
 add_rules() {
-  [[ -n "$1" && -f "$1" ]] && rules+=$'\n\n'"<rules file=\"$(basename "$1")\">"$'\n'"$(cat "$1")"$'\n</rules>'
-  return 0
+  [[ -r "$1" ]] || die "no rules file: $1"
+  rules+=$'\n\n'"<rules file=\"$(basename "$1")\">"$'\n'"$(cat "$1")"$'\n</rules>'
 }
-standards="${AGY_REVIEW_STANDARDS:-}"
-add_rules "$standards"
-[[ -n "$standards" ]] && add_rules "$(dirname "$standards")/guides/writing-for-people.md"
-add_rules "$root/CLAUDE.md"
-add_rules "${AGY_REVIEW_GUIDE:-}"
+if [[ -n "${AGY_REVIEW_STANDARDS:-}" ]]; then
+  IFS=: read -r -a standards <<<"$AGY_REVIEW_STANDARDS"
+  for file in "${standards[@]}"; do
+    [[ -n "$file" ]] || continue
+    add_rules "$file"
+    people="$(dirname "$file")/guides/writing-for-people.md"
+    if [[ -f "$people" ]]; then add_rules "$people"; fi
+  done
+fi
+if [[ -f "$root/CLAUDE.md" ]]; then add_rules "$root/CLAUDE.md"; fi
+if [[ -n "${AGY_REVIEW_GUIDE:-}" ]]; then add_rules "$AGY_REVIEW_GUIDE"; fi
 
 # Only a finished review holds this line, so the script can tell it from a reply that stopped early.
 end_line="REVIEW COMPLETE"

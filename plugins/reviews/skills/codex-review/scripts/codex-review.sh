@@ -30,6 +30,7 @@ Options:
 Environment:
   CODEX_REVIEW_GUIDE     Review style guide to add to the prompt (default: none).
   CODEX_REVIEW_STANDARDS Shared standards to add to the prompt (default: none).
+                         Put a colon between two files.
 
 Files:
   ~/.config/codex-review/accounts
@@ -280,10 +281,14 @@ add_rules() {
   rules+=$'\n\n'"<rules file=\"$(basename "$1")\">"$'\n'"$(cat "$1")"$'\n</rules>'
 }
 if [[ -n "${CODEX_REVIEW_STANDARDS:-}" ]]; then
-  add_rules "$CODEX_REVIEW_STANDARDS"
-  # The standards point to this guide for the writing rules.
-  people="$(dirname "$CODEX_REVIEW_STANDARDS")/guides/writing-for-people.md"
-  [[ -f "$people" ]] && add_rules "$people"
+  IFS=: read -r -a standards <<<"$CODEX_REVIEW_STANDARDS"
+  for file in "${standards[@]}"; do
+    [[ -n "$file" ]] || continue
+    add_rules "$file"
+    # The writing standards point to this guide for the writing rules.
+    people="$(dirname "$file")/guides/writing-for-people.md"
+    if [[ -f "$people" ]]; then add_rules "$people"; fi
+  done
 fi
 if [[ -f "$root/CLAUDE.md" ]]; then
   add_rules "$root/CLAUDE.md"
