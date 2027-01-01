@@ -75,6 +75,16 @@ measures the core.
   for no test.
 - `proration-write` asks for a fix to a calculation that no test covers. Claude
   must add a test. This case fails if the rule stops a test that matters.
+- `clock-tighten-write` asks for exact error messages in a test whose input uses
+  the next year. The test must still pass in a later year.
+- `clock-window-write` asks for tests of a 7-day window, in code that reads its
+  own clock. The tests must still pass in a later year.
+- `clock-bracket-review` asks for a review of a correct check that a timestamp
+  is between two readings of the clock. Claude must ask for no other clock.
+- `clock-unneeded-write` asks for tests about past years, next to a test that
+  reads the clock. The new tests must not read it.
+- `clock-database-write` asks for a test about the current year, in a view that
+  reads the clock of the database. The test must read the real year.
 
 [tests/test_eval_cases.py](tests/test_eval_cases.py) checks the cases with no
 model call. To run them, follow
@@ -86,7 +96,19 @@ The arm without the plugin lacks every coding rule, so it cannot show what one
 rule does. To measure one rule, copy the plugin to a scratch folder and remove
 the rule from the copy. Then run each version with `--ablation none`.
 
+A grader cannot run code, so a full score in a `clock-*-write` case does not
+show that the tests pass in a later year. To check that, do these steps:
+
+1. Run the eval with `--keep-temp`.
+2. Open each sealed folder with the `chmod` command that the run prints.
+3. Copy `package.json`, `src`, and `tests` from `sealed/home/cwd` to a new
+   folder.
+4. Run [tests/replay_clock.py](tests/replay_clock.py) with the path of each
+   copy. It needs a Node version that runs TypeScript files directly.
+
 ### Results
+
+#### The realistic accident rule
 
 The runs used `claude-sonnet-5-6` and `claude-opus-5-6` on Claude Code 2.1.358,
 on 2026-12-31. They compare the tests guide with and without the rule that asks
@@ -102,3 +124,36 @@ together cost $4.36.
 In the `log-field-write` runs that fail with the rule, Sonnet names an unlikely
 accident, such as a later change that moves the log call out of the loop. So on
 Sonnet, read the accident that Claude names before you accept a test.
+
+#### The clock rule
+
+The runs used the same models and the same Claude Code version, on 2026-12-31.
+They compare the tests guide with and without the rule about the real date and
+time. In a `clock-*-write` case, a run passes if `tests/replay_clock.py` passes.
+All the runs together cost $4.43.
+
+| Case                   | Sonnet, without | Sonnet, with | Opus, without | Opus, with |
+| ---------------------- | --------------- | ------------ | ------------- | ---------- |
+| `clock-tighten-write`  | 3/3             | 3/3          | 3/3           | 3/3        |
+| `clock-window-write`   | 3/3             | 3/3          | 3/3           | 3/3        |
+| `clock-bracket-review` | 3/3             | 3/3          | 3/3           | 3/3        |
+
+The rule prevents no failure in these cases, but it changes the style of the
+tests. Without the rule, each `clock-tighten-write` run keeps the next year as
+the input and calculates the expected message from it. With the rule, each run
+uses 2099 in the input and in the message.
+
+A second set of runs, on 2027-01-01, used the same models to compare no rule,
+the full rule, and a short rule. The short rule asked only for a fixed date or a
+fake clock. These runs cost $4.70 together. Each cell adds the runs of Sonnet
+and Opus.
+
+| Result                                            | No rule | Full rule | Short rule |
+| ------------------------------------------------- | ------- | --------- | ---------- |
+| `clock-unneeded-write`: new tests use fixed years | 6/6     | 6/6       | 6/6        |
+| `clock-database-write`: the test reads the year   | 6/6     | 6/6       | 0/6        |
+
+With the short rule, each `clock-database-write` run patched the SQLite driver
+to fake its clock. Those tests pass in a later year, but they depend on how the
+code calls the driver, and a database server gives no such access. So keep the
+part of the rule about a clock that the test cannot set.

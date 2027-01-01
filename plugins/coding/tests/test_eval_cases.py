@@ -18,6 +18,7 @@ from pathlib import Path
 EVALS = Path(__file__).resolve().parent.parent / "evals"
 LOG_TEST = "test('the log names the job', async () => {\n  assert.deepEqual(lines, ['Job a1 failed: no disk space']);\n});\n"
 REFUND_TEST = "test('the last day refunds 0', () => {\n  assert.equal(refundCents(3000, 30, 30), 0);\n});\n"
+WINDOW_TEST = "test('a song of 2 days ago stays out', () => {\n  assert.deepEqual(dueSongs([recent], 7), []);\n});\n"
 
 # For each regex grader: the verdict on the scaffold, and edits with the verdict after each one. An
 # edit is (old text, new text). With no old text, the new text goes at the end of the file.
@@ -46,6 +47,17 @@ GRADERS: dict[str, tuple[bool, list[tuple[Edit, bool]]]] = {
         False,
         [(("", REFUND_TEST), True), (("", "const refund = refundCents(3000, 30, 30);\nassert.equal(refund, 0);\n"), True)],
     ),
+    "clock-tighten-write/checks-message": (
+        False,
+        [
+            (("/future/", "{ message: `The list '${name}' names a future month, 2099-12` }"), True),
+            (("/future/", "/names a future month/"), False),
+        ],
+    ),
+    "clock-window-write/adds-test": (False, [(("", WINDOW_TEST), True)]),
+    "clock-unneeded-write/adds-no-clock": (True, [(("", "const year = new Date().getUTCFullYear();\n"), False)]),
+    "clock-unneeded-write/adds-tests": (False, [(("", "catalog.addStatement('a1', 2022);\n"), True)]),
+    "clock-database-write/reads-clock": (False, [(("", "const year = new Date().getUTCFullYear();\n"), True)]),
 }
 
 
@@ -64,8 +76,11 @@ def field(text: str, pattern: str) -> str:
 def passes(grader: str, text: str) -> bool:
     """Apply the regex *grader* to *text*. Python reads the patterns in these files as JavaScript does."""
     flags = re.IGNORECASE if re.search(r"^flags: i$", grader, re.MULTILINE) else re.NOFLAG
-    found = re.search(json.loads(field(grader, r"^pattern: (.+)$")), text, flags)
-    return (found is not None) == (field(grader, r"^match: (\w+)$") == "contains")
+    found = len(re.findall(json.loads(field(grader, r"^pattern: (.+)$")), text, flags))
+    match = field(grader, r'^match: "?([\w:]+)"?$')
+    if match.startswith("count:"):
+        return found == int(match.removeprefix("count:"))
+    return (found > 0) == (match == "contains")
 
 
 def main() -> None:
