@@ -39,7 +39,12 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for test in tests/test_*.py; do
+          tests=(tests/test_*.py)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::error::no file matches tests/test_*.py"
+            exit 1
+          fi
+          for test in "${tests[@]}"; do
             echo "== $test"
             uv run --no-project --python ${{ matrix.python }} "$test"
           done
@@ -47,7 +52,12 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for test in plugins/*/tests/test_*.py; do
+          tests=(plugins/*/tests/test_*.py)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::error::no file matches plugins/*/tests/test_*.py"
+            exit 1
+          fi
+          for test in "${tests[@]}"; do
             echo "== $test"
             uv run --no-project --python ${{ matrix.python }} "$test"
           done

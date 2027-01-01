@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,22 @@ def run(folder: Path, *, data: bool = True, loop: str | None = "true") -> subpro
         env["CLAUDE_PLUGIN_DATA"] = str(folder / "data")
     payload = json.dumps({"hook_event_name": "SessionStart", "source": "startup"})
     return subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True, text=True, env=env, timeout=30)
+
+
+def wait_for_extraction(folder: Path) -> None:
+    """Wait for the detached extractor to end, because it can write to *folder* after the hook returns.
+
+    Its command line holds the path of the store, and no other process names this temporary folder.
+    """
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        found = subprocess.run(["pgrep", "-f", re.escape(str(folder / "data"))], capture_output=True, text=True, check=False)
+        if found.returncode == 1:
+            return
+        if found.returncode != 0:
+            raise RuntimeError(f"pgrep exits {found.returncode}: {found.stderr}")
+        time.sleep(0.05)
+    raise TimeoutError("the extractor still runs after 30 seconds")
 
 
 def store(folder: Path) -> Path:
@@ -106,17 +123,14 @@ def daily_extraction(folder: Path) -> bool:
         },
     ]
     session.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
-    seed(folder, last_review=stamp(2), extracted=False)
-    run(folder)
+    seed(folder, last_review=stamp(2), extracted=False, records=False)
     records = store(folder) / "records.jsonl"
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not records.exists():
-        time.sleep(0.2)
-    time.sleep(1)
-    run(folder)
-    time.sleep(1)
+    for _ in range(2):
+        run(folder)
+        wait_for_extraction(folder)
     log = (store(folder) / "extract.log").read_text(encoding="utf-8")
-    return records.exists() and log.count("added ") == 1
+    # The first run stores the pair. A second extraction on the same day would log `added 0`.
+    return records.exists() and "added 1\n" in log and log.count("added ") == 1
 
 
 def unreadable_state_is_quiet(folder: Path) -> bool:
@@ -222,7 +236,10 @@ def main() -> None:
     for name, case in CASES:
         with tempfile.TemporaryDirectory() as folder:
             try:
-                ok = case(Path(folder))
+                try:
+                    ok = case(Path(folder))
+                finally:
+                    wait_for_extraction(Path(folder))
             except Exception as error:  # noqa: BLE001 - a crash in one case is a failure of that case
                 print(f"     {type(error).__name__}: {error}")
                 ok = False

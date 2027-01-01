@@ -56,6 +56,8 @@ def main() -> None:
         failures.append("references() missed a backticked pointer")
     if references("@../x/y.md") != ["../x/y.md"]:
         failures.append("references() missed an @ import")
+    if not imports(SHARED.read_text(encoding="utf-8")):
+        failures.append(f"{SHARED.relative_to(REPO)} holds no `@` import that this test can read")
     failures.extend(missing(SHARED))
     for failure in failures:
         print(f"FAIL {failure}")

@@ -10,6 +10,7 @@ These rules apply when you write, change, or review a test. The sections for Pyt
   - If the code accepts the current time, pass a fixed time. If it reads the clock itself, use a fixed date that always stays on the same side of the comparison. An example is 2099 for a future date.
   - If no fixed date stays on one side, such as in a 7-day window, set a fake clock. If the test cannot set the clock, such as the clock of a database server, calculate the input and the expected value from one reading. Say why in a comment.
   - To check a new timestamp, read the clock before and after the call, and assert that the timestamp is between the two.
+- If a test checks each item that a search finds, such as each file that a glob matches, first assert that the search found what you expect. A loop over an empty result checks nothing and passes, so a renamed folder or a wrong pattern turns the test off. If you know the items, compare their names. If not, assert that the result is not empty.
 - An error test must fail on a different error of the same type, and on a wrong value in the message.
   - For an exception or a printed error line, match from the start of the message. Match all of a short message. For a long one, stop after the fault and each value that matters.
   - Leave out advice, background, a list copied from a constant, and text that a library writes, unless the test is about it. Keep an ending that states the condition of the data, such as "No row changed.".

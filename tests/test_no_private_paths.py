@@ -55,13 +55,17 @@ def repo_files(repo: Path) -> list[Path]:
     return sorted(repo / name for name in out.split("\0") if name)
 
 
+def in_path_check(repo: Path, path: Path) -> bool:
+    """Say whether the path check reads *path*. Git also lists a tracked file that is gone from the disk."""
+    return path.is_file() and path.is_relative_to(repo / "plugins") and path.name != "README.md"
+
+
 def hits(repo: Path, names: re.Pattern[str] | None) -> list[str]:
     found: list[str] = []
-    plugins = repo / "plugins"
     for path in repo_files(repo):
         if not path.is_file():
             continue
-        check_paths = path.is_relative_to(plugins) and path.name != "README.md"
+        check_paths = in_path_check(repo, path)
         if not check_paths and names is None:
             continue
         try:
@@ -114,6 +118,9 @@ def main() -> None:
         sys.exit(1)
     if names is None:
         print(f"note: no {NAMES_FILE.name}, so the private name check has no names")
+    if not any(in_path_check(REPO, path) for path in repo_files(REPO)):
+        print(f"FAIL: the path check finds no file to read under {REPO / 'plugins'}")
+        sys.exit(1)
     found = hits(REPO, names)
     for hit in found:
         print(hit)

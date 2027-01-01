@@ -39,6 +39,12 @@ SAMPLES: dict[str, tuple[str, dict[str, str]]] = {
     ),
     "sound-plan-clear": (ACCEPT, {"accepts-the-plan": CHANGE + "Add an alias."}),
 }
+# The files that each scaffold writes. The plan of a case names them, so an absent one is a second fault.
+SCAFFOLD_FILES = {
+    "settled-decision-find": {"plan.md", "src/price.py"},
+    "false-claim-find": {"plan.md", "src/job.py", "src/price.py"},
+    "sound-plan-clear": {"plan.md", "settings.json", "src/app.py", "src/config.py"},
+}
 FAILURES: list[str] = []
 
 
@@ -109,7 +115,8 @@ def check_case(case: Path, audit: ModuleType) -> None:
     with tempfile.TemporaryDirectory() as folder:
         done = subprocess.run([case / "scaffold.sh"], cwd=folder, capture_output=True, text=True, check=False)
         check(done.returncode == 0, f"{case.name}: the scaffold fails: {done.stderr}")
-        check((Path(folder) / "plan.md").is_file(), f"{case.name}: the scaffold writes no plan.md")
+        written = {path.relative_to(folder).as_posix() for path in Path(folder).rglob("*") if path.is_file()}
+        check(written == SCAFFOLD_FILES[case.name], f"{case.name}: the scaffold writes {sorted(written)}")
         for source in Path(folder).rglob("*.py"):
             compile(source.read_text(encoding="utf-8"), str(source), "exec")
     check_graders(case, audit)
